@@ -16,22 +16,37 @@ export const COMPARE_GROUP_KEY = 'rasp_compare_group_v1'
 export const THEME_KEY = 'rasp_theme_v1'
 
 export const SCHEDULE_VIEW_KEY = 'rasp_schedule_view_v1'
+/** Человек сам жал «Сетка / Неделя / Сессия» — автовыбор больше не вмешивается. */
+export const SCHEDULE_VIEW_PICKED_KEY = 'rasp_schedule_view_picked_v1'
 
 export const WEEK_MAX = 26
 
+const VIEWS = ['grid', 'simple', 'session']
+
 function readScheduleView() {
   try {
-    return localStorage.getItem(SCHEDULE_VIEW_KEY) === 'simple' ? 'simple' : 'grid'
+    const v = localStorage.getItem(SCHEDULE_VIEW_KEY)
+    return VIEWS.includes(v) ? v : 'grid'
   } catch {
     return 'grid'
   }
 }
 
-export function setScheduleView(mode) {
-  const next = mode === 'simple' ? 'simple' : 'grid'
+function readViewPicked() {
+  try {
+    return localStorage.getItem(SCHEDULE_VIEW_PICKED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function setScheduleView(mode, { picked = true } = {}) {
+  const next = VIEWS.includes(mode) ? mode : 'grid'
   state.scheduleView = next
+  if (picked) state.scheduleViewPicked = true
   try {
     localStorage.setItem(SCHEDULE_VIEW_KEY, next)
+    if (picked) localStorage.setItem(SCHEDULE_VIEW_PICKED_KEY, '1')
   } catch {
     /* ignore */
   }
@@ -51,8 +66,12 @@ export const state = {
    * сетка показывает месяц выбранной даты; 0 — вернулись к текущему месяцу.
    */
   calendarMonthOffset: null,
-  /** Вид расписания: 'grid' (сетка месяца как в МГЮА) | 'simple' (неделя без сетки) */
+  /** Вид расписания: 'grid' (сетка месяца) | 'simple' (неделя) | 'session' (список сессии) */
   scheduleView: readScheduleView(),
+  /** true — человек сам выбрал вид, автопереключение не трогаем */
+  scheduleViewPicked: readViewPicked(),
+  /** Уже применяли автовыбор в этот заход (чтобы не дёргать перерисовку) */
+  autoViewApplied: false,
   /** Показывать персональные точки явки в сетке (если вошёл студент) */
   calShowAttendance: true,
   groupId: localStorage.getItem(SELECTED_GROUP_KEY) || '',

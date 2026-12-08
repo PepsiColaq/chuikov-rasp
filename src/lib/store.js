@@ -825,12 +825,18 @@ export function getSessionLessons(groupId, dateStr) {
  * Пары группы на дату: сессионные, если они есть, иначе недельный шаблон.
  * Именно это должно вызывать расписание — иначе в сессию показывался бы
  * обычный семестр.
+ *
+ * Внутри волны сессии и в каникулах между волнами семестровый шаблон НЕ
+ * подставляем: раньше 29 декабря показывались пары вторника из семестра,
+ * хотя занятий в этот день нет.
  */
 export function lessonsForDate(groupId, dateStr) {
   const iso = isoOf(dateStr)
   const dow = dowFromIso(iso)
   const session = getSessionLessons(groupId, iso)
   if (session.length) return session.map((r) => sessionToLesson(r, dow))
+  const status = sessionStatusForGroup(groupId, iso)
+  if (status && (status.kind === 'wave' || status.kind === 'gap')) return []
   if (!dow || dow === 7) return []
   return getLessons(groupId, dow)
 }
@@ -857,6 +863,73 @@ export function sessionDatesForGroup(groupId) {
     if (r.groupId === groupId && r.date) out.add(r.date)
   }
   return out
+}
+
+/**
+ * Волны сессии группы: непрерывные отрезки дат, где есть сессионные пары.
+ * Разрыв больше 7 дней считается каникулами и начинает новую волну —
+ * у 0903-ПД3 это 14–25 декабря и 11–15 января.
+ *
+ * Пустые дни внутри волны (суббота/воскресенье) волну не рвут: между
+ * парами 19 и 22 декабря всего 3 дня, это одна сессия.
+ */
+export function sessionWavesForGroup(groupId) {
+  const dates = [...sessionDatesForGroup(groupId)].sort()
+  if (!dates.length) return []
+  const DAY = 86400000
+  const at = (iso) => new Date(`${iso}T12:00:00`).getTime()
+  const waves = []
+  let cur = { start: dates[0], end: dates[0], dates: [dates[0]] }
+  for (let i = 1; i < dates.length; i++) {
+    const gapDays = Math.round((at(dates[i]) - at(cur.end)) / DAY)
+    if (gapDays > 7) {
+      waves.push(cur)
+      cur = { start: dates[i], end: dates[i], dates: [dates[i]] }
+    } else {
+      cur.end = dates[i]
+      cur.dates.push(dates[i])
+    }
+  }
+  waves.push(cur)
+  return waves
+}
+
+/**
+ * Что происходит у группы в конкретную дату:
+ *   { kind: 'date' }  — есть сессионная пара (показываем её);
+ *   { kind: 'wave' }  — будний день внутри волны, но пары нет;
+ *   { kind: 'gap', next } — каникулы между волнами, next = дата начала следующей;
+ *   { kind: 'after' } — сессия закончилась;
+ *   null              — дата вне сессии, работаем как обычный семестр.
+ */
+export function sessionStatusForGroup(groupId, dateStr) {
+  const iso = isoOf(dateStr)
+  if (!iso) return null
+  const waves = sessionWavesForGroup(groupId)
+  if (!waves.length) return null
+  if (getSessionLessons(groupId, iso).length) return { kind: 'date' }
+
+  const inWave = waves.find((w) => iso >= w.start && iso <= w.end)
+  if (inWave) return { kind: 'wave', wave: inWave }
+
+  // Между волнами — каникулы. Границы включаем: 26.12 уже не сессия.
+  for (let i = 0; i < waves.length - 1; i++) {
+    if (iso > waves[i].end && iso < waves[i + 1].start) {
+      return { kind: 'gap', prev: waves[i], next: waves[i + 1] }
+    }
+  }
+  if (iso > waves[waves.length - 1].end) {
+    return { kind: 'after', last: waves[waves.length - 1] }
+  }
+  return null
+}
+
+/** Все сессионные пары группы — для списка «Сессия». */
+export function sessionLessonsForGroup(groupId) {
+  if (!db?.sessionLessons?.length) return []
+  return db.sessionLessons
+    .filter((r) => r.groupId === groupId && r.date)
+    .sort((a, b) => (a.date === b.date ? a.start.localeCompare(b.start) : a.date.localeCompare(b.date)))
 }
 
 /* ── Настройки сайта (главная, построения, сессия) ──────────────────── */

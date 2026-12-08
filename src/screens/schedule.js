@@ -6,13 +6,13 @@
 // Функции ядра (render, переход по вкладкам, обновление панелей) зовутся
 // через мост app/hub.js — иначе получился бы циклический импорт.
 
-import { WEEK_MAX, state } from '../lib/app-state.js'
+import { WEEK_MAX, setScheduleView, state } from '../lib/app-state.js'
 import { clockNow } from '../lib/clock.js'
 import { attendanceSnapshot } from '../lib/attendance.js'
 import { flash, hapticTap, motionOk, textNode } from '../lib/ui-feedback.js'
 import { DAY_SWAP_MOTION, FORMATION_SKIP_SUBJECT, HW_EMPTY_QUIET, HW_TAB_BY_DAY, PROFILE_AVATARS } from '../lib/constants.js'
 import { collectHwPhotoEntries, renderHwAttachments } from '../features/lightbox.js'
-import { addHomework, deleteHomework, getAppSettings, getGroup, getHomework, getLessons, getOverridesForDate, getSession, getSessionInfo, getSessionLessons, isRemoteMode, lessonsForDate, resolveLesson, uploadHomeworkFiles } from '../lib/store.js'
+import { addHomework, deleteHomework, getAppSettings, getGroup, getHomework, getLessons, getOverridesForDate, getSession, getSessionInfo, getSessionLessons, isRemoteMode, lessonsForDate, resolveLesson, sessionLessonsForGroup, sessionStatusForGroup, sessionWavesForGroup, uploadHomeworkFiles } from '../lib/store.js'
 import { el } from '../lib/security.js'
 import { DAY_NAMES, DAY_SHORT, breakMinutes } from '../data/seed.js'
 import { canGradeGroup, formationAutofill, getFormationDay, listStudents, setFormationCancelled, setFormationMark } from '../lib/journal.js'
@@ -214,6 +214,12 @@ export function renderDays({ allowGrid = false } = {}) {
     return el('div', { className: 'week-block is-grid' }, [renderMonthCalendar()])
   }
 
+  // Вид «сессия»: весь список пар группы сразу — в сессию по одной паре
+  // в день, и листать недели ради 14 строк просто неудобно.
+  if (state.scheduleView === 'session') {
+    return el('div', { className: 'week-block is-session' }, [renderSessionList()])
+  }
+
   return el('div', { className: 'week-block' }, [
     el('div', { className: 'week-nav' }, [
       el('button', {
@@ -327,6 +333,7 @@ export function lessonMeta(lesson, view) {
 
 export function renderAddHwInline(groupId, lesson) {
   const form = el('form', { className: 'card', style: 'margin-top:10px;padding:10px' })
+  const isSessionLesson = !!lesson?.session
   const nextDue = dueDateForNextLesson(groupId, lesson)
   const defaultDue = state.weekOffset === 0 ? nextDue : dateForWeekday(lesson.day)
   const due = el('input', { type: 'date', value: defaultDue, required: true })
@@ -336,7 +343,12 @@ export function renderAddHwInline(groupId, lesson) {
       defaultDue === nextDue ? ` · следующая пара по «${lesson.subject}»` : ''
     }`,
   })
-  const ta = el('textarea', { maxlength: '1000', placeholder: 'Что задали… (можно только файл)' })
+  const ta = el('textarea', {
+    maxlength: '1000',
+    placeholder: isSessionLesson
+      ? 'Что взять: конспект, зачётка, калькулятор…'
+      : 'Что задали… (можно только файл)',
+  })
   const file = el('input', {
     type: 'file',
     accept: '.jpg,.jpeg,.png,.webp,.gif,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.rtf,.odt,.odp,image/*,application/pdf',
@@ -344,7 +356,9 @@ export function renderAddHwInline(groupId, lesson) {
   })
   const hint = el('p', {
     className: 'muted',
-    text: 'Срок = дата пары, к которой нужно сделать ДЗ. «На след. пару» — ближайший день, когда этот предмет снова стоит в расписании. Фото сжимаются автоматически. До 8 файлов, до 20 МБ.',
+    text: isSessionLesson
+      ? 'Срок = дата экзамена или зачёта. Можно приложить список вопросов или фото. до 8 файлов, до 20 МБ.'
+      : 'Срок = дата пары, к которой нужно сделать ДЗ. «На след. пару» — ближайший день, когда этот предмет снова стоит в расписании. Фото сжимаются автоматически. До 8 файлов, до 20 МБ.',
   })
 
   const setDue = (iso, note) => {
@@ -353,28 +367,44 @@ export function renderAddHwInline(groupId, lesson) {
     dueHint.textContent = `Срок: ${formatDateRu(iso)}${note ? ` · ${note}` : ''}`
   }
 
-  const quick = el('div', { className: 'due-quick' }, [
-    el('button', {
-      type: 'button',
-      className: 'chip',
-      text: `На след. пару · ${formatDateRu(nextDue)}`,
-      onClick: (e) => {
-        e.preventDefault()
-        e.stopPropagation()
-        setDue(dueDateForNextLesson(groupId, lesson), 'следующая пара по предмету')
-      },
-    }),
-  ])
+  const quick = isSessionLesson
+    ? el('div', { className: 'due-quick' }, [
+        el('button', {
+          type: 'button',
+          className: 'chip',
+          text: `Дата пары · ${formatDateRu(defaultDue)}`,
+          onClick: (e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            setDue(defaultDue, 'дата этой пары')
+          },
+        }),
+      ])
+    : el('div', { className: 'due-quick' }, [
+        el('button', {
+          type: 'button',
+          className: 'chip',
+          text: `На след. пару · ${formatDateRu(nextDue)}`,
+          onClick: (e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            setDue(dueDateForNextLesson(groupId, lesson), 'следующая пара по предмету')
+          },
+        }),
+      ])
   form.append(
     el('div', { className: 'field' }, [
-      el('label', { text: 'Срок (дата пары / сдачи)' }),
+      el('label', { text: isSessionLesson ? 'Когда' : 'Срок (дата пары / сдачи)' }),
       due,
       quick,
       dueHint,
     ]),
-    el('div', { className: 'field' }, [el('label', { text: 'Домашнее задание' }), ta]),
+    el('div', { className: 'field' }, [
+      el('label', { text: isSessionLesson ? 'Что принести' : 'Домашнее задание' }),
+      ta,
+    ]),
     el('div', { className: 'field' }, [el('label', { text: 'Файлы / фото' }), file, hint]),
-    el('button', { className: 'btn', type: 'submit', text: 'Добавить ДЗ' }),
+    el('button', { className: 'btn', type: 'submit', text: isSessionLesson ? 'Сохранить' : 'Добавить ДЗ' }),
   )
   due.addEventListener('change', () => {
     dueHint.textContent = `Срок: ${formatDateRu(due.value)}`
@@ -409,7 +439,7 @@ export function renderAddHwInline(groupId, lesson) {
     } catch (err) {
       if (btn) {
         btn.disabled = false
-        btn.textContent = 'Добавить ДЗ'
+        btn.textContent = isSessionLesson ? 'Сохранить' : 'Добавить ДЗ'
       }
       flash(err.message, true)
     }
@@ -494,6 +524,9 @@ export function renderLessonCard(lesson, dateStr, groupId, opts = {}) {
   const editor = canEdit(groupId)
   const showHwToggle = hasHw || editor || !HW_EMPTY_QUIET
   const isLive = !!opts.isLive && !view.cancelled
+  // На экзамене/зачёте задают не «домашку», а говорят, что взять с собой.
+  const isSessionLesson = !!lesson.session
+  const hwWord = isSessionLesson ? 'Что принести' : 'ДЗ'
 
   const kids = []
   const journalLink =
@@ -607,12 +640,16 @@ export function renderLessonCard(lesson, dateStr, groupId, opts = {}) {
             el('span', {
               className: hasHw ? 'hw-label has' : 'hw-label empty',
               text: hasHw
-                ? `ДЗ · ${hwList.length}`
+                ? `${hwWord} · ${hwList.length}`
                 : quietEmpty
                   ? editor
-                    ? 'ДЗ · добавить'
-                    : 'нет ДЗ'
-                  : 'ДЗ не задано',
+                    ? `${hwWord} · добавить`
+                    : isSessionLesson
+                      ? `${hwWord.toLowerCase()} не отмечено`
+                      : 'нет ДЗ'
+                  : isSessionLesson
+                    ? `${hwWord} — не отмечено`
+                    : 'ДЗ не задано',
             }),
           ]),
           textNode(expanded ? '▲' : '▼'),
@@ -629,8 +666,12 @@ export function renderLessonCard(lesson, dateStr, groupId, opts = {}) {
         : el('span', {
             className: 'muted',
             text: editor
-              ? 'Пока пусто — добавь ДЗ ниже.'
-              : 'Домашнее задание не задано.',
+              ? isSessionLesson
+                ? 'Пока пусто — отметь ниже, что взять с собой.'
+                : 'Пока пусто — добавь ДЗ ниже.'
+              : isSessionLesson
+                ? 'Что принести — пока не отмечено.'
+                : 'Домашнее задание не задано.',
           }),
       editor ? renderAddHwInline(groupId, lesson) : null,
     ]
@@ -1091,7 +1132,26 @@ export function renderSchedule() {
   if (strip) frag.append(strip)
 
   if (!lessons.length) {
-    frag.append(el('div', { className: 'empty', text: 'В этот день пар нет' }))
+    // Внутри сессии пустое состояние особенное: иначе человек видит
+    // «В этот день пар нет» и не понимает, каникулы это или просто окно.
+    const ses = group ? sessionStatusForGroup(group.id, dateStr) : null
+    let emptyText = 'В этот день пар нет'
+    let extra = null
+    if (ses?.kind === 'gap') {
+      emptyText = 'Каникулы'
+      extra = `до ${formatDateRu(ses.next.start)}`
+    } else if (ses?.kind === 'wave') {
+      emptyText = 'Пар нет · сессия'
+      extra = ses.wave ? `${formatDateRu(ses.wave.start)} — ${formatDateRu(ses.wave.end)}` : null
+    } else if (ses?.kind === 'after') {
+      emptyText = 'Сессия закончилась'
+    }
+    frag.append(
+      el('div', { className: 'empty' }, [
+        el('span', { text: emptyText }),
+        extra ? el('span', { className: 'empty-sub', text: ` · ${extra}` }) : null,
+      ]),
+    )
     return frag
   }
 
@@ -1124,6 +1184,150 @@ export function renderSchedule() {
     }
   })
   return frag
+}
+
+/** «Экзамен» / «Дифф.зачёт» / «Контрольная работа» — бейдж на строке. */
+function sessionKindBadge(kind) {
+  const k = String(kind || '').trim()
+  if (!k) return null
+  const low = k.toLowerCase()
+  let tone = 'kind-work'
+  if (/экзамен/.test(low)) tone = 'kind-exam'
+  else if (/зач[её]т/.test(low)) tone = 'kind-credit'
+  return el('span', { className: `sess-kind ${tone}`, text: k })
+}
+
+/**
+ * Весь список сессионных пар группы — без кликов по дням и без листания недель.
+ *
+ * Почему так: в сессию у группы ровно одна пара в день (проверено по базе:
+ * 505 пар на 50 групп — все «1 пара в день»). Через полосу дней приходилось
+ * нажимать 14 раз и листать до 6 недель вперёд.
+ */
+export function renderSessionList() {
+  const group = getGroup(state.groupId)
+  if (!group) return el('div', { className: 'empty', text: 'Сначала выбери группу' })
+
+  const rows = sessionLessonsForGroup(group.id)
+  if (!rows.length) {
+    return el('div', { className: 'card sess-card' }, [
+      el('p', { className: 'muted', style: 'margin:0', text: 'У этой группы сессионных пар пока нет.' }),
+    ])
+  }
+
+  const todayStr = todayISO()
+  const waves = sessionWavesForGroup(group.id)
+  const status = sessionStatusForGroup(group.id, todayStr)
+
+  // Заголовок-плашка: что сейчас происходит.
+  const headKids = [el('h3', { className: 'sess-title', text: 'Сессия' })]
+  if (waves.length === 1) {
+    headKids.push(
+      el('p', {
+        className: 'sess-range',
+        text: `${formatDateRu(waves[0].start)} — ${formatDateRu(waves[0].end)}`,
+      }),
+    )
+  } else {
+    headKids.push(
+      el(
+        'p',
+        { className: 'sess-range' },
+        waves.map((w, i) => [
+          i ? el('span', { className: 'sess-range-sep', text: ' · ' }) : null,
+          el('span', { text: `${formatDateRu(w.start)} — ${formatDateRu(w.end)}` }),
+        ]),
+      ),
+    )
+  }
+
+  let note = null
+  if (status?.kind === 'date' || status?.kind === 'wave') {
+    note = el('span', { className: 'sess-note is-live', text: 'идёт сейчас' })
+  } else if (status?.kind === 'gap') {
+    note = el('span', {
+      className: 'sess-note is-gap',
+      text: `каникулы · сессия с ${formatDateRu(status.next.start)}`,
+    })
+  } else if (status?.kind === 'after') {
+    note = el('span', { className: 'sess-note is-done', text: 'сессия закончилась' })
+  } else if (waves.length && todayStr < waves[0].start) {
+    note = el('span', {
+      className: 'sess-note is-soon',
+      text: `начнётся ${formatDateRu(waves[0].start)}`,
+    })
+  }
+  if (note) headKids.push(note)
+
+  // Группируем по месяцу — 14 строк подряд читаются хуже, чем два блока.
+  const byMonth = []
+  for (const r of rows) {
+    const ym = String(r.date).slice(0, 7)
+    let block = byMonth.find((b) => b.ym === ym)
+    if (!block) {
+      const d = new Date(`${r.date}T12:00:00`)
+      const raw = d.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '')
+      block = { ym, title: raw.charAt(0).toUpperCase() + raw.slice(1), items: [] }
+      byMonth.push(block)
+    }
+    block.items.push(r)
+  }
+
+  const monthBlocks = byMonth.map((b) =>
+    el('div', { className: 'sess-month' }, [
+      el('div', { className: 'sess-month-head', text: b.title }),
+      ...b.items.map((r) => {
+        const past = r.date < todayStr
+        const isToday = r.date === todayStr
+        const dow = new Date(`${r.date}T12:00:00`).getDay() || 7
+        const cls = ['sess-row', past ? 'is-past' : '', isToday ? 'is-today' : ''].filter(Boolean).join(' ')
+        return el('button', {
+          type: 'button',
+          className: cls,
+          title: `Открыть ${formatDateRu(r.date)} в расписании`,
+          onClick: () => {
+            hapticTap()
+            const dowNum = weekdayNumFromIso(r.date) || dow
+            const anchor = dateForWeekday(1, 0)
+            const diff = Math.round(
+              (new Date(`${r.date}T12:00:00`) - new Date(`${anchor}T12:00:00`)) / 86400000,
+            )
+            state.weekOffset = Math.floor(diff / 7)
+            state.day = dowNum
+            state.calendarMonthOffset = null
+            setScheduleView('simple', { picked: true })
+            if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
+            else {
+              softUpdateNav()
+              maybeSeekHwDay()
+            }
+          },
+        }, [
+          el('div', { className: 'sess-date' }, [
+            el('span', { className: 'sess-dow', text: DAY_SHORT[dow] }),
+            el('span', { className: 'sess-day', text: String(Number(String(r.date).slice(8, 10))) }),
+          ]),
+          el('div', { className: 'sess-main' }, [
+            el('div', { className: 'sess-subject', text: r.subject || '—' }),
+            el('div', { className: 'sess-meta' }, [
+              el('span', { className: 'sess-time', text: `${r.start}–${r.end || r.start}` }),
+              r.room ? el('span', { className: 'sess-room', text: `ауд. ${r.room}` }) : null,
+              r.teacher ? el('span', { className: 'sess-teacher', text: r.teacher }) : null,
+            ]),
+          ]),
+          el('div', { className: 'sess-side' }, [
+            sessionKindBadge(r.kind),
+            isToday ? el('span', { className: 'sess-today-badge', text: 'сегодня' }) : null,
+          ]),
+        ])
+      }),
+    ]),
+  )
+
+  return el('div', { className: 'card sess-card' }, [
+    el('div', { className: 'sess-head' }, headKids),
+    ...monthBlocks,
+  ])
 }
 
 /**

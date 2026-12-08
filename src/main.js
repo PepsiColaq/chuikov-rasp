@@ -151,6 +151,7 @@ import { cancelGroupPicker, confirmAndLogout, gotoTab, openGroupPicker, openMore
 import { wireHub } from './app/hub.js'
 import { loadAttendanceByDate } from './lib/attendance.js'
 import { setInitialDataLoading } from './app/loading-state.js'
+import { applyAutoSessionView } from './app/auto-session-view.js'
 import { programsLoaded } from './app/programs-cache.js'
 import { tabSwitchShieldActive } from './app/tab-shield.js'
 import { captureFocus, restoreFocus } from './lib/dom-stable.js'
@@ -229,6 +230,9 @@ function redrawAfterData(tabIds = ['hw', 'schedule']) {
     pendingRedraw = true
     return
   }
+  // Сессия: до этой точки sessionLessons ещё не было (данные только приехали),
+  // поэтому автовыбор вида делаем здесь — один раз за заход.
+  applyAutoSessionView()
   // Та же логика: не снимаем экран, если человек что-то вводит.
   if (!refreshTabPanes(tabIds)) {
     if (isEditingFormNow()) {
@@ -1132,7 +1136,7 @@ if ('serviceWorker' in navigator) {
     location.reload()
   })
   navigator.serviceWorker
-    .register(`${base}sw.js?v=173`, { scope: base })
+    .register(`${base}sw.js?v=174`, { scope: base })
     .then((reg) => {
       reg.update().catch(() => {})
       // Сбросить флаг после успешной загрузки нового билда
