@@ -63,6 +63,11 @@ export function moreSvg(kind) {
     compare:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><rect x="3" y="4.5" width="7" height="15" rx="2"/><rect x="14" y="4.5" width="7" height="15" rx="2"/><path d="M12 7v10" stroke-dasharray="2 2.4"/></svg>',
     help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.7 1.1c0 1.7-2.3 1.9-2.3 3.6"/><path d="M12 17.3h.01"/></svg>',
+    // Выбор из списка: две строки с галочками.
+    // Раньше у «Сменить группу» были силуэты людей — на 22 px они сливались
+    // с иконкой «Моя группа», и строки читались как одна и та же.
+    list:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.4l1.7 1.7L8.9 5.9"/><path d="M4 16.6l1.7 1.7 3.2-3.2"/><path d="M12.2 7.6h7.8M12.2 17.4h7.8"/></svg>',
     chevron:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>',
   }
@@ -941,7 +946,7 @@ export function renderMoreV2() {
       },
     }),
     moreSettingsRow({
-      icon: 'users',
+      icon: 'list',
       title: 'Сменить группу',
       sub: group ? `Сейчас: ${group.name}` : 'Выбрать группу',
       onClick: () => openGroupPicker(),
@@ -1108,7 +1113,8 @@ export function renderMoreV2() {
         state.loginWhoDraft = who.value
       })
     }
-    form.append(
+    // append(null) в нативном DOM вставляет текст «null», поэтому фильтруем.
+    const loginKids = [
       el('h3', { text: 'Вход' }),
       el('p', {
         className: 'muted',
@@ -1132,7 +1138,8 @@ export function renderMoreV2() {
         text: 'Войти',
         disabled: isLocalDeviceBanned() ? true : undefined,
       }),
-    )
+    ]
+    form.append(...loginKids.filter(Boolean))
     form.addEventListener('submit', async (e) => {
       e.preventDefault()
       try {
@@ -1364,7 +1371,8 @@ export function renderMoreClassic() {
         state.loginWhoDraft = who.value
       })
     }
-    form.append(
+    // append(null) в нативном DOM вставляет текст «null», поэтому фильтруем.
+    const loginKids = [
       el('h3', { text: 'Вход' }),
       el('p', {
         className: 'muted',
@@ -1388,7 +1396,8 @@ export function renderMoreClassic() {
         text: 'Войти',
         disabled: isLocalDeviceBanned() ? true : undefined,
       }),
-    )
+    ]
+    form.append(...loginKids.filter(Boolean))
     form.addEventListener('submit', async (e) => {
       e.preventDefault()
       try {
