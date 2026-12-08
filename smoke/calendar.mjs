@@ -210,12 +210,21 @@ console.log('\n── 4. Переключатель «Сетка / Неделя�
   await findBtn(doc, /расписание/i)?.dispatchEvent(new w.MouseEvent('click', { bubbles: true }))
   await tick(500)
 
-  const toggle = doc.querySelector('.topbar .sched-view-toggle')
-  check(!!toggle, 'переключатель стоит в шапке')
+  const toggle = doc.querySelector('#app .tab-pane[data-tab="schedule"] .sched-view-toggle')
+  check(!!toggle, 'переключатель стоит внутри расписания')
+  check(!doc.querySelector('.topbar .sched-view-toggle'), 'из шапки переключатель убран')
   const segs = [...(toggle?.querySelectorAll('.sched-view-seg') || [])]
   check(segs.length === 2, `два сегмента (${segs.length})`)
   check(segs[0]?.textContent === 'Сетка' && segs[1]?.textContent === 'Неделя', 'подписи «Сетка» и «Неделя»')
   check(segs[0]?.classList.contains('active'), 'по умолчанию активна «Сетка»')
+
+  // Порядок в разметке: сначала переключатель, потом содержимое вида.
+  const bar = doc.querySelector('#app .sched-view-bar')
+  check(!!bar, 'переключатель в своей полосе .sched-view-bar')
+  check(
+    bar.compareDocumentPosition(doc.querySelector('#app .cal-card')) & w.Node.DOCUMENT_POSITION_FOLLOWING,
+    'полоса стоит выше календаря',
+  )
 
   // Переключаемся на неделю.
   segs[1]?.dispatchEvent(new w.MouseEvent('click', { bubbles: true }))
@@ -225,12 +234,17 @@ console.log('\n── 4. Переключатель «Сетка / Неделя�
   check(!!doc.querySelector('#app .days'), 'появилась полоса дней недели')
   check(w.localStorage.getItem('rasp_schedule_view_v1') === 'simple', 'выбор запомнился')
   check(
-    doc.querySelector('.topbar .sched-view-seg.active')?.textContent === 'Неделя',
+    doc.querySelector('#app .sched-view-seg.active')?.textContent === 'Неделя',
     'активным стал сегмент «Неделя»',
+  )
+  const barWeek = doc.querySelector('#app .sched-view-bar')
+  check(
+    barWeek.compareDocumentPosition(doc.querySelector('#app .week-nav')) & w.Node.DOCUMENT_POSITION_FOLLOWING,
+    'в «Неделе» полоса стоит ровно над «Эта неделя …»',
   )
 
   // И обратно.
-  const back = [...doc.querySelectorAll('.topbar .sched-view-seg')][0]
+  const back = [...doc.querySelectorAll('#app .sched-view-seg')][0]
   back?.dispatchEvent(new w.MouseEvent('click', { bubbles: true }))
   await tick(500)
   check(!!doc.querySelector('#app .cal-card'), 'вернулись к сетке')
@@ -241,7 +255,7 @@ console.log('\n── 4. Переключатель «Сетка / Неделя�
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// 5. Переключатель виден только на расписании
+// 5. Переключатель живёт только на расписании
 // ═══════════════════════════════════════════════════════════════════
 console.log('\n── 5. Переключатель только на расписании ──')
 {
@@ -249,14 +263,18 @@ console.log('\n── 5. Переключатель только на распи
   await tick(1800)
   const doc = w.document
 
-  const onHome = doc.querySelector('.topbar .sched-view-toggle')
-  check(!!onHome?.classList.contains('is-hidden'), 'на главной переключатель скрыт')
+  // На главной его нет ни в шапке, ни в самой главной.
+  check(!doc.querySelector('.topbar .sched-view-toggle'), 'в шапке переключателя нет')
 
   await findBtn(doc, /расписание/i)?.dispatchEvent(new w.MouseEvent('click', { bubbles: true }))
   await tick(500)
   check(
-    !doc.querySelector('.topbar .sched-view-toggle')?.classList.contains('is-hidden'),
-    'на расписании переключатель виден',
+    !!doc.querySelector('#app .tab-pane[data-tab="schedule"] .sched-view-toggle'),
+    'на расписании переключатель на месте',
+  )
+  check(
+    !doc.querySelector('#app .tab-pane[data-tab="home"] .sched-view-toggle'),
+    'на главной своей копии нет',
   )
 
   const uniq = [...new Set(errors)]

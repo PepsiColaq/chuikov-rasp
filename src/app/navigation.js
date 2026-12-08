@@ -17,7 +17,6 @@ import { el } from '../lib/security.js'
 import { hub } from './hub.js'
 import { programsLoaded } from './programs-cache.js'
 import { armTabSwitchShield } from './tab-shield.js'
-import { scheduleViewToggle } from './view-toggle.js'
 
 // Эти функции живут в main.js — зовём их через мост, а не импортом (иначе цикл).
 const isEditingFormNow = (...args) => hub.isEditingFormNow(...args)
@@ -307,7 +306,6 @@ export function renderTop(group) {
       }, [el('h1', { text: group ? group.name : 'Группа' })]),
       el('div', { className: 'topbar-sub-row' }, [
         el('p', { className: 'topbar-sub', text: sub || '\u00a0' }),
-        scheduleViewToggle(),
       ]),
     ]),
     session

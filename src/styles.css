@@ -216,11 +216,12 @@ html.app-picker-mode.ptr-on body {
   padding-top: 4px;
 }
 
+/* Строка недели: чуть больше воздуха сверху, чтобы не липнуть к переключателю. */
 .week-nav {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 16px 0;
+  padding: 10px 16px 0;
 }
 
 .week-nav-btn {

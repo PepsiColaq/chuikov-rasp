@@ -19,6 +19,7 @@ import { canGradeGroup, formationAutofill, getFormationDay, listStudents, setFor
 import { markStampLine, personRest, personSurname, reportStampLine } from '../journal-ui.js'
 import { hub } from '../app/hub.js'
 import { isInitialDataLoading } from '../app/loading-state.js'
+import { scheduleViewToggle } from '../app/view-toggle.js'
 
 // Эти функции живут в main.js — зовём их через мост, а не импортом (иначе цикл).
 const calendarDateForWeekday = (...args) => hub.calendarDateForWeekday(...args)
@@ -201,26 +202,33 @@ export function renderNowStrip(status, formation = null, dateStr = '') {
   return null
 }
 
-export function renderDays({ allowGrid = false } = {}) {
+export function renderDays({ allowGrid = false, showViewToggle = false } = {}) {
   const group = getGroup(state.groupId)
   const hasSat = group
     ? getLessons(group.id, 6).length > 0
     : false
   const days = hasSat ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5]
 
+  // Переключатель «Сетка / Неделя / Сессия» стоит прямо над содержимым
+  // расписания, а не в шапке: так он визуально привязан к тому, что меняет,
+  // и не сдвигает название группы. Включается флагом, а не по state.tab:
+  // пейджер собирает панели всех вкладок один раз на старте, и проверка
+  // state.tab дала бы панель расписания вообще без переключателя.
+  const toggleEl = showViewToggle ? scheduleViewToggle() : null
+  const withToggle = (kids) => (toggleEl ? [toggleEl, ...kids] : kids)
+
   // Вид «сетка»: календарь на месяц вместо полосы дней.
-  // Сам переключатель живёт в шапке (app/view-toggle.js) — тут только вид.
   if (allowGrid && state.scheduleView === 'grid') {
-    return el('div', { className: 'week-block is-grid' }, [renderMonthCalendar()])
+    return el('div', { className: 'week-block is-grid' }, withToggle([renderMonthCalendar()]))
   }
 
   // Вид «сессия»: весь список пар группы сразу — в сессию по одной паре
   // в день, и листать недели ради 14 строк просто неудобно.
   if (state.scheduleView === 'session') {
-    return el('div', { className: 'week-block is-session' }, [renderSessionList()])
+    return el('div', { className: 'week-block is-session' }, withToggle([renderSessionList()]))
   }
 
-  return el('div', { className: 'week-block' }, [
+  return el('div', { className: 'week-block' }, withToggle([
     el('div', { className: 'week-nav' }, [
       el('button', {
         type: 'button',
@@ -289,7 +297,7 @@ export function renderDays({ allowGrid = false } = {}) {
         }),
       ),
     ),
-  ])
+  ]))
 }
 
 export function lessonMeta(lesson, view) {

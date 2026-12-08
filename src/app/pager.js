@@ -202,7 +202,7 @@ export function renderTabBody(tabId, group, opts = {}) {
   const cascade = wantCascade && motionOk()
   const wrap = el('div', { className: cascade ? 'tab-pane-inner do-cascade' : 'tab-pane-inner' })
   if (tabId === 'home') wrap.append(renderHome())
-  else if (tabId === 'schedule') wrap.append(renderDays({ allowGrid: true }), renderSchedule())
+  else if (tabId === 'schedule') wrap.append(renderDays({ allowGrid: true, showViewToggle: true }), renderSchedule())
   else if (tabId === 'grades') wrap.append(renderStudyTab())
   else if (tabId === 'teachers') wrap.append(renderTeachersTab())
   // Старые id: панелей для них больше нет, но внутренние вызовы остались рабочими

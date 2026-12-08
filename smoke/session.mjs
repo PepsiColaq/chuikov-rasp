@@ -105,12 +105,12 @@ console.log('── 1. Волны и каникулы ──')
   const doc = w.document
   await goSchedule(w)
 
-  const segs = [...doc.querySelectorAll('.topbar .sched-view-seg')].map((b) => b.textContent)
+  const segs = [...doc.querySelectorAll('#app .sched-view-seg')].map((b) => b.textContent)
   check(segs.includes('Сессия'), 'третий сегмент «Сессия» появился (' + segs.join(' / ') + ')')
   check(segs.length === 3, 'сегментов ровно три')
 
   // Автопереключение: вид сам стал «Сессия»
-  const active = doc.querySelector('.topbar .sched-view-seg.active')?.textContent
+  const active = doc.querySelector('#app .sched-view-seg.active')?.textContent
   check(active === 'Сессия', 'автоматически открылась «Сессия» (' + active + ')')
 
   const card = doc.querySelector('#app .sess-card')
@@ -172,7 +172,7 @@ console.log('\n── 4. Ручной выбор вида не перебива�
   await goSchedule(w)
 
   check(!!doc.querySelector('#app .cal-card'), 'человек выбрал «Сетку» — она и открылась')
-  check(doc.querySelector('.topbar .sched-view-seg.active')?.textContent === 'Сетка', 'активен сегмент «Сетка»')
+  check(doc.querySelector('#app .sched-view-seg.active')?.textContent === 'Сетка', 'активен сегмент «Сетка»')
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -224,7 +224,7 @@ console.log('\n── 7. У группы без сессии третьего с
   await tick(1800)
   const doc = w.document
   await goSchedule(w)
-  const segs = [...doc.querySelectorAll('.topbar .sched-view-seg')].map((b) => b.textContent)
+  const segs = [...doc.querySelectorAll('#app .sched-view-seg')].map((b) => b.textContent)
   // У 0903-ПД3 сессия есть — сегмент быть обязан. Проверяем именно наличие,
   // а отсутствие проверим на группе без пар ниже через прямой вызов.
   check(segs.includes('Сессия'), 'у группы с сессией сегмент есть')

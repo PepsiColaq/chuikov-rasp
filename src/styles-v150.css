@@ -1452,10 +1452,10 @@ html[data-theme='dark'] .clock-override-note button {
   border-color: #7c4a22;
 }
 
-/* ── Расписание: переключатель «Сетка / Неделя» ─────────────────────── */
+/* ── Расписание: переключатель «Сетка / Неделя / Сессия» ────────────── */
 
-/* Строка подзаголовка в шапке: текст слева, переключатель справа.
-   Переключатель стоит здесь, чтобы не съедать высоту у списка пар. */
+/* Строка подзаголовка в шапке: текст слева. Переключатель переехал в тело
+   расписания (см. .sched-view-bar) — так он стоит прямо над тем, что меняет. */
 .topbar-sub-row {
   display: flex;
   align-items: center;
@@ -1473,11 +1473,20 @@ html[data-theme='dark'] .clock-override-note button {
   white-space: nowrap;
 }
 
+/* Полоса-обёртка переключателя. Поля 60px = стрелка 36px + зазор 8px +
+   отступ 16px — ровно как у плашки «Эта неделя …» под ним. Одинаково во всех
+   трёх видах, чтобы ширина не прыгала при переключении. */
+.sched-view-bar {
+  display: flex;
+  justify-content: center;
+  padding: 8px 60px 4px;
+}
+
 .sched-view-toggle {
-  flex: 0 0 auto;
-  display: inline-flex;
-  padding: 2px;
-  border-radius: 9px;
+  flex: 1 1 auto;
+  display: flex;
+  padding: 3px;
+  border-radius: 11px;
   background: var(--accent-soft);
   border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent);
   opacity: 1;
@@ -1490,22 +1499,28 @@ html[data-theme='dark'] .clock-override-note button {
 }
 
 .sched-view-seg {
+  flex: 1 1 0;
   border: none;
   background: none;
   color: var(--accent);
   font: inherit;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   line-height: 1;
-  padding: 6px 10px;
-  border-radius: 7px;
+  padding: 8px 6px;
+  border-radius: 8px;
   cursor: pointer;
+  white-space: nowrap;
   transition: background 0.16s ease, color 0.16s ease;
 }
 
 .sched-view-seg.active {
   background: var(--accent);
   color: #fff;
+}
+
+html[data-theme='dark'] .sched-view-seg.active {
+  color: #12151a;
 }
 
 /* ── Расписание: сетка месяца ───────────────────────────────────────── */

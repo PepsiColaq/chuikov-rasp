@@ -28,6 +28,9 @@ function applyView(mode) {
 }
 
 export function scheduleViewToggle() {
+  // Группа могла потерять сессию (сменили группу) — «Сессия» больше не вид.
+  if (!hasSessionView() && state.scheduleView === 'session') state.scheduleView = 'grid'
+
   const seg = (mode, label) => {
     const active = state.scheduleView === mode
     return el('button', {
@@ -49,31 +52,35 @@ export function scheduleViewToggle() {
 
   return el(
     'div',
-    {
-      // Скрываем сразу при сборке: renderTop вызывается и при полной перерисовке
-      // (профиль, замены, админка), а syncScheduleViewToggle до него не доходит —
-      // без этого переключатель вылезал поверх чужого экрана.
-      className: state.tab === 'schedule' ? 'sched-view-toggle' : 'sched-view-toggle is-hidden',
-      role: 'tablist',
-      'aria-label': 'Вид расписания',
-      dataset: { viewToggle: '1' },
-    },
-    kids,
+    { className: 'sched-view-bar' },
+    [
+      el(
+        'div',
+        {
+          className: 'sched-view-toggle',
+          role: 'tablist',
+          'aria-label': 'Вид расписания',
+          dataset: { viewToggle: '1' },
+        },
+        kids,
+      ),
+    ],
   )
 }
 
 /**
- * Показать переключатель только на вкладке «Расписание», пересобрать сегменты
- * (у другой группы может не быть сессии) и подсветить активный.
- * Зовётся из softUpdateTopLead — там шапка обновляется без render.
+ * Подсветить активный сегмент, если переключатель уже нарисован.
+ *
+ * Раньше здесь же прятался переключатель вне вкладки «Расписание», но теперь
+ * он рисуется только внутри панели расписания (см. renderDays), поэтому
+ * скрывать нечего — осталась синхронизация активного класса для тех путей,
+ * где панель не пересобирается целиком.
  */
 export function syncScheduleViewToggle() {
-  const box = document.querySelector('.topbar [data-view-toggle]')
+  const box = document.querySelector('#app .sched-view-toggle')
   if (!box) return false
-  const on = state.tab === 'schedule'
-  box.classList.toggle('is-hidden', !on)
+  if (!hasSessionView() && state.scheduleView === 'session') state.scheduleView = 'grid'
 
-  // Третий сегмент зависит от группы: если сессии нет — убираем его.
   const wantSession = hasSessionView()
   const sessionSeg = box.querySelector('.sched-view-seg[data-view-mode="session"]')
   if (wantSession && !sessionSeg) {
@@ -90,10 +97,6 @@ export function syncScheduleViewToggle() {
     )
   } else if (!wantSession && sessionSeg) {
     sessionSeg.remove()
-  }
-  if (!wantSession && state.scheduleView === 'session') {
-    // Сессии больше нет (сменили группу) — возвращаемся к сетке.
-    state.scheduleView = 'grid'
   }
 
   for (const btn of box.querySelectorAll('.sched-view-seg')) {
