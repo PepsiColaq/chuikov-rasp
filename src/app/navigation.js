@@ -304,12 +304,7 @@ export function renderTop(group) {
         className: 'group-title-btn',
         title: 'Сменить группу',
         onClick: () => openGroupPicker(),
-      }, [
-        el('h1', {}, [
-          document.createTextNode(group ? group.name : 'Группа'),
-          el('span', { className: 'group-title-caret', text: ' ▾', 'aria-hidden': 'true' }),
-        ]),
-      ]),
+      }, [el('h1', { text: group ? group.name : 'Группа' })]),
       el('div', { className: 'topbar-sub-row' }, [
         el('p', { className: 'topbar-sub', text: sub || '\u00a0' }),
         scheduleViewToggle(),
@@ -317,28 +312,13 @@ export function renderTop(group) {
     ]),
     session
       ? el('button', {
-          className: 'session-pill session-pill-profile',
+          className: 'session-pill',
           type: 'button',
-          title: 'Открыть профиль',
+          text: sessionPillText(session),
           onClick: () => {
-            hapticTap()
-            switchTab('more', { animate: true })
+            void confirmAndLogout()
           },
-        }, [
-          session.avatarUrl
-            ? el('img', {
-                className: 'session-pill-ava',
-                src: session.avatarUrl,
-                alt: '',
-                referrerpolicy: 'no-referrer',
-              })
-            : el('span', {
-                className: 'session-pill-dot',
-                text: sessionPillInitial(session),
-                'aria-hidden': 'true',
-              }),
-          el('span', { text: sessionPillShortName(session) }),
-        ])
+        })
       : el('button', {
           className: 'session-pill',
           type: 'button',
@@ -406,21 +386,22 @@ export async function confirmAndLogout() {
   return true
 }
 
-export function sessionPillShortName(session) {
-  if (!session) return 'Войти'
-  const cleanLabel = String(session.label || '').replace(/^null$/i, '').trim()
-  if (session.role === 'admin') return shortPersonName(cleanLabel || 'Никитос')
-  if (session.role === 'student') return shortPersonName(cleanLabel || 'Студент')
-  if (session.role === 'curator') return shortPersonName(cleanLabel) || 'Куратор'
-  return shortPersonName(cleanLabel) || 'Староста'
-}
-
-export function sessionPillInitial(session) {
-  const name = sessionPillShortName(session)
-  return (name.charAt(0) || '?').toUpperCase()
-}
-
 export function sessionPillText(session) {
   if (!session) return 'Войти'
-  return `${sessionPillShortName(session)} · выйти`
+  // Поле метки приходит с сервера и может быть null — на экран это попадать не должно.
+  session = { ...session, label: String(session.label || '').replace(/^null$/i, '').trim() }
+  if (session.role === 'admin') {
+    const who = shortPersonName((session.label || '').trim() || 'Никитос')
+    return `${who} · выйти`
+  }
+  if (session.role === 'student') {
+    const who = shortPersonName((session.label || '').trim() || 'Студент')
+    return `${who} · выйти`
+  }
+  if (session.role === 'curator') {
+    const who = shortPersonName((session.label || '').trim())
+    return who ? `${who} · выйти` : 'Куратор · выйти'
+  }
+  const who = shortPersonName((session.label || '').trim())
+  return who ? `${who} · выйти` : 'Староста · выйти'
 }

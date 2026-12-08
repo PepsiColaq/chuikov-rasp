@@ -96,23 +96,6 @@ export function formatDateRu(iso) {
   return s
 }
 
-/** Красивый заголовок даты для расписания: «24 ноября». */
-export function formatDateLongRu(iso) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''))
-  if (!m) return formatDateRu(iso)
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0, 0)
-  if (Number.isNaN(d.getTime())) return formatDateRu(iso)
-  return d.toLocaleDateString('ru-RU', { day: '2-digit', month: 'long' })
-}
-
-/** Прибавить N дней к ISO-дате 'YYYY-MM-DD'. */
-export function addDaysISO(iso, delta) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''))
-  if (!m) return ''
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + Number(delta || 0), 12, 0, 0, 0)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 export function weekdayFromISO(iso) {
   if (!iso) return null
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso).slice(0, 10))
