@@ -6,7 +6,7 @@
 // Функции ядра (render, переход по вкладкам, обновление панелей) зовутся
 // через мост app/hub.js — иначе получился бы циклический импорт.
 
-import { WEEK_MAX, setScheduleView, state } from '../lib/app-state.js'
+import { WEEK_MAX, state } from '../lib/app-state.js'
 import { clockNow } from '../lib/clock.js'
 import { attendanceSnapshot } from '../lib/attendance.js'
 import { flash, hapticTap, motionOk, textNode } from '../lib/ui-feedback.js'
@@ -1133,21 +1133,30 @@ export function renderSchedule() {
  *   • акцентная — в этот день есть пары по расписанию;
  *   • красная   — я был на занятиях (персональная, только у студента).
  *
- * Клик по дню переключает расписание на этот день и на вид «Неделя»:
- * без этого нажатие на число выглядело так, будто ничего не произошло.
+ * Клик по дню выбирает эту дату: пары под сеткой сразу показывают её,
+ * вид остаётся «Сетка» — календарь не исчезает из-под пальца.
  */
 export function renderMonthCalendar() {
   const group = getGroup(state.groupId)
   if (!group) return null
 
   const now = clockNow()
-  const base = new Date(now.getFullYear(), now.getMonth() + Number(state.calendarMonthOffset || 0), 1)
-  const year = base.getFullYear()
-  const month = base.getMonth()
-
   const todayStr = todayISO()
+  // Выбранная в расписании дата. Пока человек не полистал месяцы стрелками
+  // (calendarMonthOffset === null), сетка показывает именно её месяц:
+  // иначе после листания недель открывался текущий месяц без выделения,
+  // и выглядело так, будто сетка «не работает».
+  const selectedIso = dateForWeekday(state.day, state.weekOffset)
+  const monthOffset = state.calendarMonthOffset
+  const baseDate =
+    monthOffset == null
+      ? new Date(`${selectedIso}T12:00:00`)
+      : new Date(now.getFullYear(), now.getMonth() + Number(monthOffset), 1)
+  const year = baseDate.getFullYear()
+  const month = baseDate.getMonth()
+
   // toLocaleDateString даёт «декабрь 2026 г.» — сокращение тут лишнее.
-  const rawTitle = base.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '')
+  const rawTitle = baseDate.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '')
   const monthTitle = rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1)
 
   // Понедельник — первый столбец. getDay(): 0 = Вс.
@@ -1179,12 +1188,13 @@ export function renderMonthCalendar() {
     const attended = !!att && att.present > 0
     const skipped = !!att && att.present === 0 && att.absent > 0
 
-    // Сдвиг недели относительно «этой», чтобы клик открыл именно эту дату
+    // Сдвиг недели: номер недели, в которой стоит это число.
+    // floor, а не round: round отправлял пятницу на неделю назад.
     const diffDays = Math.round(
       (new Date(`${iso}T12:00:00`) - new Date(`${anchorWeekStart}T12:00:00`)) / 86400000,
     )
-    const weekOffset = Math.round(diffDays / 7)
-    const selected = iso === dateForWeekday(state.day, state.weekOffset)
+    const weekOffset = Math.floor(diffDays / 7)
+    const selected = iso === selectedIso
 
     const cls = [
       'cal-cell',
@@ -1211,9 +1221,9 @@ export function renderMonthCalendar() {
             hapticTap()
             state.weekOffset = weekOffset
             state.day = dow
-            state.calendarOpen = false
-            // Сразу показываем пары: иначе клик по числу ничего не меняет.
-            setScheduleView('simple')
+            // Остаёмся в сетке: человек выбрал день внутри календаря, а не
+            // попросил убрать календарь. Пары под сеткой меняются сразу.
+            state.calendarMonthOffset = null
             if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
             else {
               softUpdateNav()
@@ -1245,8 +1255,24 @@ export function renderMonthCalendar() {
     weeks.push(el('div', { className: `cal-week${hasToday ? ' is-current' : ''}` }, row))
   }
 
+  // Листание месяцев: вместе с месяцем переносим и выбранный день,
+  // иначе в новом месяце ничего не выделено и клик по числам «теряется».
   const shift = (delta) => {
-    state.calendarMonthOffset = Number(state.calendarMonthOffset || 0) + delta
+    const next = new Date(year, month + delta, 1)
+    // Offsets храним от текущего месяца, а не прибавляем к прошлому значению:
+    // иначе после листания недель (месяц уже другой) первый клик «›» прыгал назад.
+    const nextOffset = (next.getFullYear() - now.getFullYear()) * 12 + (next.getMonth() - now.getMonth())
+    state.calendarMonthOffset = nextOffset
+    const maxDay = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate()
+    const dayNum = Math.min(Number(String(selectedIso).slice(8, 10)) || 1, maxDay)
+    const picked = new Date(next.getFullYear(), next.getMonth(), dayNum, 12)
+    state.day = picked.getDay() || 7
+    // Неделя, в которой оказалось выбранное число: от её понедельника и считаем.
+    const monday = new Date(picked)
+    monday.setDate(picked.getDate() - ((picked.getDay() || 7) - 1))
+    state.weekOffset = Math.round(
+      (monday - new Date(`${anchorWeekStart}T12:00:00`)) / 86400000 / 7,
+    )
     if (!refreshTabPanes(['schedule'])) render({ force: true })
     else softUpdateNav()
   }
@@ -1289,13 +1315,13 @@ export function renderMonthCalendar() {
         state.calShowAttendance && attendance.size ? legend('is-attended', 'был') : null,
         state.calShowAttendance && attendance.size ? legend('is-skipped', 'пропуск') : null,
       ]),
-      Number(state.calendarMonthOffset || 0) !== 0
+      Number(state.calendarMonthOffset) !== 0
         ? el('button', {
             type: 'button',
             className: 'cal-today-btn',
             text: 'Сегодня',
             onClick: () => {
-              state.calendarMonthOffset = 0
+              state.calendarMonthOffset = null
               state.weekOffset = 0
               state.day = weekdayNumFromIso(todayISO()) || state.day
               if (!refreshTabPanes(['schedule'])) render({ force: true })

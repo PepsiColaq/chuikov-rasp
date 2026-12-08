@@ -181,11 +181,18 @@ console.log('\n── 3. Клик по числу ──')
   const sub = doc.querySelector('#app .muted')?.textContent || ''
   check(/15\.12\.2026/.test(doc.querySelector('#app')?.textContent || ''), 'после клика видна дата 15.12.2026')
 
-  // Клик должен вернуть в простой вид — иначе непонятно, сработало ли.
-  const gridGone = !doc.querySelector('#app .cal-card')
-  check(gridGone, 'после выбора дня календарь закрылся, показаны пары')
-
-  check(w.localStorage.getItem('rasp_schedule_view_v1') === 'simple', 'вид переключился на «Неделя»')
+  // Сетка остаётся на месте: человек выбрал день внутри календаря,
+  // а не попросил убрать календарь.
+  check(!!doc.querySelector('#app .cal-card'), 'календарь остался на месте')
+  check(
+    doc.querySelector('#app .cal-cell.is-selected .cal-day')?.textContent === '15',
+    'выделено именно 15 число',
+  )
+  check(
+    w.localStorage.getItem('rasp_schedule_view_v1') !== 'simple',
+    'вид не переключился на «Неделю»',
+  )
+  void sub
 
   const uniq = [...new Set(errors)]
   check(uniq.length === 0, uniq.length ? `ошибок: ${uniq.length}` : 'ошибок в консоли нет')

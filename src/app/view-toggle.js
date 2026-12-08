@@ -39,7 +39,10 @@ export function scheduleViewToggle() {
   return el(
     'div',
     {
-      className: 'sched-view-toggle',
+      // Скрываем сразу при сборке: renderTop вызывается и при полной перерисовке
+      // (профиль, замены, админка), а syncScheduleViewToggle до него не доходит —
+      // без этого переключатель вылезал поверх чужого экрана.
+      className: state.tab === 'schedule' ? 'sched-view-toggle' : 'sched-view-toggle is-hidden',
       role: 'tablist',
       'aria-label': 'Вид расписания',
       dataset: { viewToggle: '1' },
