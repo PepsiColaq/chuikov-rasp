@@ -20,6 +20,7 @@ import { markStampLine, personRest, personSurname, reportStampLine } from '../jo
 import { hub } from '../app/hub.js'
 import { isInitialDataLoading } from '../app/loading-state.js'
 import { scheduleViewToggle } from '../app/view-toggle.js'
+import { wireDayDrag } from '../app/day-drag.js'
 
 // Эти функции живут в main.js — зовём их через мост, а не импортом (иначе цикл).
 const calendarDateForWeekday = (...args) => hub.calendarDateForWeekday(...args)
@@ -228,76 +229,99 @@ export function renderDays({ allowGrid = false, showViewToggle = false } = {}) {
     return el('div', { className: 'week-block is-session' }, withToggle([renderSessionList()]))
   }
 
-  return el('div', { className: 'week-block' }, withToggle([
-    el('div', { className: 'week-nav' }, [
-      el('button', {
-        type: 'button',
-        className: 'week-nav-btn',
-        text: '←',
-        title: 'Прошлая неделя',
-        disabled: state.weekOffset <= -WEEK_MAX,
-        onClick: () => {
-          if (state.weekOffset > -WEEK_MAX) {
-            state.weekOffset -= 1
-            if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
-            else softUpdateNav()
-          }
-        },
-      }),
-      el('button', {
-        type: 'button',
-        className: 'week-nav-label',
-        text: weekRangeLabel(),
-        onClick: () => {
-          state.weekOffset = 0
+  const weekNav = el('div', { className: 'week-nav' }, [
+    el('button', {
+      type: 'button',
+      className: 'week-nav-btn',
+      text: '←',
+      title: 'Прошлая неделя',
+      disabled: state.weekOffset <= -WEEK_MAX,
+      onClick: () => {
+        if (state.weekOffset > -WEEK_MAX) {
+          state.weekOffset -= 1
           if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
           else softUpdateNav()
-        },
-      }),
+        }
+      },
+    }),
+    el('button', {
+      type: 'button',
+      className: 'week-nav-label',
+      text: weekRangeLabel(),
+      onClick: () => {
+        state.weekOffset = 0
+        if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
+        else softUpdateNav()
+      },
+    }),
+    el('button', {
+      type: 'button',
+      className: 'week-nav-btn',
+      text: '→',
+      title: 'Следующая неделя',
+      disabled: state.weekOffset >= WEEK_MAX,
+      onClick: () => {
+        if (state.weekOffset < WEEK_MAX) {
+          state.weekOffset += 1
+          if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
+          else softUpdateNav()
+        }
+      },
+    }),
+  ])
+
+  const strip = el(
+    'div',
+    { className: 'days' },
+    days.map((d) =>
       el('button', {
         type: 'button',
-        className: 'week-nav-btn',
-        text: '→',
-        title: 'Следующая неделя',
-        disabled: state.weekOffset >= WEEK_MAX,
+        className: state.day === d ? 'active' : '',
+        text: DAY_SHORT[d],
+        dataset: { day: String(d) },
         onClick: () => {
-          if (state.weekOffset < WEEK_MAX) {
-            state.weekOffset += 1
-            if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
-            else softUpdateNav()
+          hapticTap()
+          const prev = state.day
+          if (d === prev) return
+          if (DAY_SWAP_MOTION && motionOk()) {
+            state.daySwap = d > prev ? 'right' : 'left'
+          } else {
+            state.daySwap = null
+          }
+          state.day = d
+          if (isHwView() && HW_TAB_BY_DAY) state.hwDaySeek = { notify: true }
+          if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
+          else {
+            softUpdateNav()
+            maybeSeekHwDay()
           }
         },
       }),
-    ]),
-    el(
-      'div',
-      { className: 'days' },
-      days.map((d) =>
-        el('button', {
-          type: 'button',
-          className: state.day === d ? 'active' : '',
-          text: DAY_SHORT[d],
-          onClick: () => {
-            hapticTap()
-            const prev = state.day
-            if (d === prev) return
-            if (DAY_SWAP_MOTION && motionOk()) {
-              state.daySwap = d > prev ? 'right' : 'left'
-            } else {
-              state.daySwap = null
-            }
-            state.day = d
-            if (isHwView() && HW_TAB_BY_DAY) state.hwDaySeek = { notify: true }
-            if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
-            else {
-              softUpdateNav()
-              maybeSeekHwDay()
-            }
-          },
-        }),
-      ),
     ),
-  ]))
+  )
+
+  // Протяжка пальцем: зажал «Пн», провёл до «Ср», отпустил — день сменился.
+  // Навешиваем после сборки: нужны сами кнопки, чтобы считать, над какой палец.
+  wireDayDrag(
+    strip,
+    days,
+    () => document.querySelector('#app .tab-pane[data-tab="schedule"] .panel'),
+    (d) => {
+      if (d === state.day) return
+      hapticTap()
+      const prev = state.day
+      state.daySwap = DAY_SWAP_MOTION && motionOk() ? (d > prev ? 'right' : 'left') : null
+      state.day = d
+      if (isHwView() && HW_TAB_BY_DAY) state.hwDaySeek = { notify: true }
+      if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
+      else {
+        softUpdateNav()
+        maybeSeekHwDay()
+      }
+    },
+  )
+
+  return el('div', { className: 'week-block' }, withToggle([weekNav, strip]))
 }
 
 export function lessonMeta(lesson, view) {

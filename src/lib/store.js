@@ -2231,42 +2231,71 @@ export async function uploadProfileAvatar(file) {
     /* keep original */
   }
 
-  const groupId = session.groupId || (session.role === 'admin' ? 'admin' : '')
-  if (!groupId && session.role !== 'admin') {
-    throw new Error('Нет группы в сессии — перезайти кодом старосты')
+  // Билет на загрузку берём у отдельной функции: старая
+  // rasp_issue_hw_upload_ticket требует прав старосты, и студент получал
+  // «Нет прав на эту группу». Эта пускает любого, кто вошёл, а папку
+  // сервер строит сам из сессии.
+  const ext = outExt || 'jpg'
+  const askTicket = async (rpc, args, label) => {
+    let err = null
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const { data, error } = await withTimeout(supabase.rpc(rpc, args), 12000, label)
+        if (error) throw new Error(rpcErrorMessage(error))
+        let payload = data
+        if (typeof payload === 'string') {
+          try {
+            payload = JSON.parse(payload)
+          } catch {
+            /* keep */
+          }
+        }
+        if (Array.isArray(payload)) payload = payload[0]
+        if (payload) return { ticket: payload, err: null }
+      } catch (e) {
+        err = e
+        if (attempt < 3) await sleep(400 * attempt)
+      }
+    }
+    return { ticket: null, err }
   }
-  const folder = `avatars_${storageFolder(groupId || 'admin')}`
-  let ticket = null
-  let lastTicketErr = null
-  for (let tAttempt = 1; tAttempt <= 3 && !ticket; tAttempt++) {
-    try {
-      const { data, error } = await withTimeout(
-        supabase.rpc('rasp_issue_hw_upload_ticket', {
+
+  let { ticket, err: lastTicketErr } = await askTicket(
+    'rasp_issue_avatar_ticket',
+    { p_token: session.token, p_ext: ext },
+    'билета загрузки фото',
+  )
+
+  // SQL с новой функцией ещё не применён — староста и админ должны продолжать
+  // работать, поэтому пробуем старый путь (он им разрешён).
+  if (!ticket && /could not find the function|schema cache|PGRST202/i.test(String(lastTicketErr?.message || ''))) {
+    const groupId = session.groupId || (session.role === 'admin' ? 'admin' : '')
+    if (groupId || session.role === 'admin') {
+      const legacy = await askTicket(
+        'rasp_issue_hw_upload_ticket',
+        {
           p_token: session.token,
           p_group_id: groupId || 'admin',
-          p_ext: outExt,
-          p_folder: folder,
-        }),
-        12000,
+          p_ext: ext,
+          p_folder: `avatars_${storageFolder(groupId || 'admin')}`,
+        },
         'билета загрузки',
       )
-      if (error) throw new Error(rpcErrorMessage(error))
-      let payload = data
-      if (typeof payload === 'string') {
-        try {
-          payload = JSON.parse(payload)
-        } catch {
-          /* keep */
-        }
+      if (legacy.ticket) {
+        ticket = legacy.ticket
+        lastTicketErr = null
       }
-      if (Array.isArray(payload)) payload = payload[0]
-      ticket = payload
-    } catch (e) {
-      lastTicketErr = e
-      if (tAttempt < 3) await sleep(400 * tAttempt)
     }
   }
-  if (!ticket) throw lastTicketErr || new Error('Не удалось получить билет загрузки')
+
+  if (!ticket) {
+    const msg = lastTicketErr?.message || 'Не удалось получить билет загрузки'
+    // Понятная подсказка, если SQL с функцией ещё не применён.
+    if (/could not find the function|schema cache|PGRST202/i.test(msg)) {
+      throw new Error('Фото пока не грузится: в Supabase запусти supabase/avatar_for_everyone.sql')
+    }
+    throw new Error(msg)
+  }
 
   const bucket = ticket.bucket || ticket.Bucket || 'hw-files'
   const path = ticket.path || ticket.Path || ticket.object_path

@@ -1672,3 +1672,39 @@ html[data-theme='dark'] .cal-dot.is-attended {
 html[data-theme='dark'] .cal-dot.is-skipped {
   box-shadow: inset 0 0 0 1.5px #ef6a6a;
 }
+
+/* ── Протяжка пальцем по дням Пн–Пт ─────────────────────────────────── */
+
+/* Пока палец едет, полоса не выделяет текст и не подсвечивает кнопки синим.
+   touch-action: pan-y оставляет вертикальный скролл браузеру, а горизонталь
+   забираем себе — иначе жест не сработает на телефоне. */
+.days.is-day-dragging {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing;
+}
+
+.days.is-day-dragging button {
+  transition: transform 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+/* День под пальцем: подсветка-намёк, что отпустить — значит перейти сюда. */
+.days button.is-drag-target:not(.active) {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--accent);
+  transform: scale(1.06);
+}
+
+/* Панель пар едет за пальцем: transition на возврат задаётся из JS,
+   здесь только подсказка браузеру заранее подготовить слой. */
+.panel.day-drag-preview {
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .days button.is-drag-target:not(.active) {
+    transform: none;
+  }
+}
