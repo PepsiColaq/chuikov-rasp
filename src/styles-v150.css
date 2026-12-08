@@ -1258,3 +1258,209 @@ html[data-theme='dark'] .clock-override-note button {
   background: #2a1a10;
   border-color: #7c4a22;
 }
+
+/* ── Расписание: переключатель «Сетка / Неделя» ─────────────────────── */
+
+/* Строка подзаголовка в шапке: текст слева, переключатель справа.
+   Переключатель стоит здесь, чтобы не съедать высоту у списка пар. */
+.topbar-sub-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+  min-height: 30px;
+}
+
+.topbar-sub-row .topbar-sub {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sched-view-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent);
+  opacity: 1;
+  transition: opacity 0.16s ease;
+}
+
+/* Не на вкладке расписания — не показываем, но место не занимаем. */
+.sched-view-toggle.is-hidden {
+  display: none;
+}
+
+.sched-view-seg {
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 6px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.sched-view-seg.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* ── Расписание: сетка месяца ───────────────────────────────────────── */
+
+/* Строка недели: подсветка текущей недели одной плашкой, как в МГЮА. */
+.cal-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  border-radius: 14px;
+  padding: 3px 4px;
+  margin: 0 -4px;
+}
+
+.cal-week.is-current {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+/* .cal-grid теперь содержит строки, а не клетки напрямую. */
+.cal-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cal-cell.is-out {
+  cursor: default;
+  visibility: hidden;
+}
+
+/* Точки под числом: пары (акцент), был (красная), только пропуск (кольцо). */
+.cal-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 5px;
+}
+
+.cal-dot.is-attended {
+  width: 5px;
+  height: 5px;
+  background: #d33a3a;
+}
+
+.cal-dot.is-skipped {
+  width: 5px;
+  height: 5px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px #d33a3a;
+}
+
+.cal-cell.is-selected .cal-dot {
+  background: rgba(255, 255, 255, 0.95);
+}
+
+.cal-cell.is-selected .cal-dot.is-skipped {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.95);
+}
+
+.cal-cell.is-weekend .cal-dot.is-attended,
+.cal-cell.is-weekend .cal-dot.is-skipped {
+  opacity: 0.5;
+}
+
+/* Низ календаря: легенда слева, «Сегодня» справа. */
+.cal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.cal-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.cal-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cal-legend-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: 0 0 auto;
+}
+
+.cal-legend-dot.is-attended {
+  background: #d33a3a;
+}
+
+.cal-legend-dot.is-skipped {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px #d33a3a;
+}
+
+html[data-theme='dark'] .cal-legend-dot.is-attended {
+  background: #ef6a6a;
+}
+
+html[data-theme='dark'] .cal-legend-dot.is-skipped {
+  box-shadow: inset 0 0 0 1.5px #ef6a6a;
+}
+
+.cal-legend-text {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cal-today-btn {
+  flex: 0 0 auto;
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+/* Сетка на планшете и ПК не должна растягиваться в гигантские клетки. */
+@media (min-width: 720px) {
+  .cal-card {
+    max-width: 520px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+html[data-theme='dark'] .cal-week.is-current {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+html[data-theme='dark'] .cal-dot.is-attended {
+  background: #ef6a6a;
+}
+
+html[data-theme='dark'] .cal-dot.is-skipped {
+  box-shadow: inset 0 0 0 1.5px #ef6a6a;
+}

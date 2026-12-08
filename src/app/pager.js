@@ -17,6 +17,7 @@ import { el } from '../lib/security.js'
 import { getGroup, getLessons, lessonsForDate } from '../lib/store.js'
 import { renderGradesTab } from '../journal-ui.js'
 import { hub } from './hub.js'
+import { syncScheduleViewToggle } from './view-toggle.js'
 
 // Эти функции живут в main.js — зовём их через мост, а не импортом (иначе цикл).
 const refreshTabPanes = (...args) => hub.refreshTabPanes(...args)
@@ -201,7 +202,7 @@ export function renderTabBody(tabId, group, opts = {}) {
   const cascade = wantCascade && motionOk()
   const wrap = el('div', { className: cascade ? 'tab-pane-inner do-cascade' : 'tab-pane-inner' })
   if (tabId === 'home') wrap.append(renderHome())
-  else if (tabId === 'schedule') wrap.append(renderDays(), renderSchedule())
+  else if (tabId === 'schedule') wrap.append(renderDays({ allowGrid: true }), renderSchedule())
   else if (tabId === 'grades') wrap.append(renderStudyTab())
   else if (tabId === 'teachers') wrap.append(renderTeachersTab())
   // Старые id: панелей для них больше нет, но внутренние вызовы остались рабочими
@@ -261,9 +262,10 @@ export function softUpdateNav() {
 /** Подпись под названием группы («Пары» / «ДЗ» / …) при смене вкладки без полного render */
 export function softUpdateTopLead() {
   const sub = document.querySelector('.topbar .topbar-sub')
-  if (!sub) return false
   const group = state.groupId ? getGroup(state.groupId) : null
   const text = tabLeadText(state.tab, group) || '\u00a0'
-  if (sub.textContent !== text) sub.textContent = text
-  return true
+  if (sub && sub.textContent !== text) sub.textContent = text
+  // Переключатель «Сетка / Неделя» живёт в шапке и виден только на расписании.
+  syncScheduleViewToggle()
+  return !!sub
 }

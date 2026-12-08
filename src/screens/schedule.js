@@ -6,7 +6,9 @@
 // Функции ядра (render, переход по вкладкам, обновление панелей) зовутся
 // через мост app/hub.js — иначе получился бы циклический импорт.
 
-import { WEEK_MAX, state } from '../lib/app-state.js'
+import { WEEK_MAX, setScheduleView, state } from '../lib/app-state.js'
+import { clockNow } from '../lib/clock.js'
+import { attendanceSnapshot } from '../lib/attendance.js'
 import { flash, hapticTap, motionOk, textNode } from '../lib/ui-feedback.js'
 import { DAY_SWAP_MOTION, FORMATION_SKIP_SUBJECT, HW_EMPTY_QUIET, HW_TAB_BY_DAY, PROFILE_AVATARS } from '../lib/constants.js'
 import { collectHwPhotoEntries, renderHwAttachments } from '../features/lightbox.js'
@@ -199,12 +201,19 @@ export function renderNowStrip(status, formation = null, dateStr = '') {
   return null
 }
 
-export function renderDays() {
+export function renderDays({ allowGrid = false } = {}) {
   const group = getGroup(state.groupId)
   const hasSat = group
     ? getLessons(group.id, 6).length > 0
     : false
   const days = hasSat ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5]
+
+  // Вид «сетка»: календарь на месяц вместо полосы дней.
+  // Сам переключатель живёт в шапке (app/view-toggle.js) — тут только вид.
+  if (allowGrid && state.scheduleView === 'grid') {
+    return el('div', { className: 'week-block is-grid' }, [renderMonthCalendar()])
+  }
+
   return el('div', { className: 'week-block' }, [
     el('div', { className: 'week-nav' }, [
       el('button', {
@@ -1118,89 +1127,135 @@ export function renderSchedule() {
 }
 
 /**
- * Календарь на месяц: сетка Пн–Вс, точки на днях с парами.
- * Клик по дню переключает расписание на его день недели и нужную неделю.
+ * Календарь на месяц: сетка Пн–Вс.
+ *
+ * Точки под числом:
+ *   • акцентная — в этот день есть пары по расписанию;
+ *   • красная   — я был на занятиях (персональная, только у студента).
+ *
+ * Клик по дню переключает расписание на этот день и на вид «Неделя»:
+ * без этого нажатие на число выглядело так, будто ничего не произошло.
  */
 export function renderMonthCalendar() {
   const group = getGroup(state.groupId)
   if (!group) return null
 
-  const now = new Date()
+  const now = clockNow()
   const base = new Date(now.getFullYear(), now.getMonth() + Number(state.calendarMonthOffset || 0), 1)
   const year = base.getFullYear()
   const month = base.getMonth()
 
   const todayStr = todayISO()
-  const monthTitle = base.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })
+  // toLocaleDateString даёт «декабрь 2026 г.» — сокращение тут лишнее.
+  const rawTitle = base.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '')
+  const monthTitle = rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1)
 
   // Понедельник — первый столбец. getDay(): 0 = Вс.
   const firstDow = (new Date(year, month, 1).getDay() + 6) % 7
   const daysInMonth = new Date(year, month + 1, 0).getDate()
   const hasSat = getLessons(group.id, 6).length > 0
 
+  const attendance = state.calShowAttendance ? attendanceSnapshot() : new Map()
+  // Слева от месяца — от какой недели считать сдвиг. Считаем один раз:
+  // dateForWeekday зависит от state.weekOffset, а он тут же и меняется.
+  const anchorWeekStart = dateForWeekday(1, 0)
+
   const cells = []
-  for (let i = 0; i < firstDow; i++) cells.push(el('span', { className: 'cal-cell is-empty' }))
+  for (let i = 0; i < firstDow; i++) cells.push(el('span', { className: 'cal-cell is-out' }))
 
   for (let d = 1; d <= daysInMonth; d++) {
     const date = new Date(year, month, d, 12)
     const dow = date.getDay() || 7
     const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
     const isToday = iso === todayStr
+
     // Сессия может стоять и в субботу — приоритет у конкретной даты.
     const dayLessons = lessonsForDate(group.id, iso)
     const hasSession = dayLessons.some((l) => l.session)
     const isWeekend = !hasSession && (dow === 7 || (dow === 6 && !hasSat))
-    const lessons = dayLessons
-    const thisWeekStart = dateForWeekday(1, state.weekOffset)
-    const selected = iso === dateForWeekday(state.day, state.weekOffset)
+
+    // Явка: заливка — был, кольцо — в этот день только пропуски.
+    const att = attendance.get(iso)
+    const attended = !!att && att.present > 0
+    const skipped = !!att && att.present === 0 && att.absent > 0
 
     // Сдвиг недели относительно «этой», чтобы клик открыл именно эту дату
     const diffDays = Math.round(
-      (new Date(`${iso}T12:00:00`) - new Date(`${thisWeekStart}T12:00:00`)) / 86400000,
+      (new Date(`${iso}T12:00:00`) - new Date(`${anchorWeekStart}T12:00:00`)) / 86400000,
     )
     const weekOffset = Math.round(diffDays / 7)
+    const selected = iso === dateForWeekday(state.day, state.weekOffset)
+
+    const cls = [
+      'cal-cell',
+      isToday ? 'is-today' : '',
+      selected ? 'is-selected' : '',
+      isWeekend ? 'is-weekend' : '',
+      hasSession ? 'is-session' : '',
+      dayLessons.length ? 'has-lessons' : '',
+      attended ? 'is-attended' : '',
+      skipped ? 'is-skipped' : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
 
     cells.push(
       el(
         'button',
         {
           type: 'button',
-          className: [
-            'cal-cell',
-            isToday ? 'is-today' : '',
-            selected ? 'is-selected' : '',
-            isWeekend ? 'is-weekend' : '',
-            hasSession ? 'is-session' : '',
-            lessons.length ? 'has-lessons' : '',
-          ]
-            .filter(Boolean)
-            .join(' '),
+          className: cls,
+          title: att ? `${formatDateRu(iso)} · ${attended ? 'был' : 'пропуск'}` : formatDateRu(iso),
           onClick: () => {
             if (isWeekend) return
             hapticTap()
             state.weekOffset = weekOffset
             state.day = dow
             state.calendarOpen = false
-            if (!refreshTabPanes(['schedule'])) render({ force: true })
-            else softUpdateNav()
+            // Сразу показываем пары: иначе клик по числу ничего не меняет.
+            setScheduleView('simple')
+            if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
+            else {
+              softUpdateNav()
+              maybeSeekHwDay()
+            }
           },
         },
         [
           el('span', { className: 'cal-day', text: String(d) }),
-          lessons.length ? el('span', { className: 'cal-dot' }) : null,
+          el('span', { className: 'cal-dots' }, [
+            dayLessons.length ? el('span', { className: 'cal-dot' }) : null,
+            attended ? el('span', { className: 'cal-dot is-attended' }) : null,
+            skipped ? el('span', { className: 'cal-dot is-skipped' }) : null,
+          ]),
         ],
       ),
     )
   }
 
   // Пустые клетки в конце, чтобы сетка не «рвалась»
-  while (cells.length % 7 !== 0) cells.push(el('span', { className: 'cal-cell is-empty' }))
+  while (cells.length % 7 !== 0) cells.push(el('span', { className: 'cal-cell is-out' }))
+
+  // Строки недель отдельными контейнерами: так текущую неделю можно
+  // подсветить цельной плашкой со скруглением, как в МГЮА.
+  const weeks = []
+  for (let i = 0; i < cells.length; i += 7) {
+    const row = cells.slice(i, i + 7)
+    const hasToday = row.some((c) => (c.getAttribute?.('class') || '').includes('is-today'))
+    weeks.push(el('div', { className: `cal-week${hasToday ? ' is-current' : ''}` }, row))
+  }
 
   const shift = (delta) => {
     state.calendarMonthOffset = Number(state.calendarMonthOffset || 0) + delta
     if (!refreshTabPanes(['schedule'])) render({ force: true })
     else softUpdateNav()
   }
+
+  const legend = (kind, text) =>
+    el('span', { className: 'cal-legend-item' }, [
+      el('span', { className: `cal-legend-dot ${kind}`.trim() }),
+      el('span', { className: 'cal-legend-text', text }),
+    ])
 
   return el('div', { className: 'card cal-card' }, [
     el('div', { className: 'cal-head' }, [
@@ -1227,11 +1282,28 @@ export function renderMonthCalendar() {
         el('span', { className: 'cal-dow-cell', text: n }),
       ),
     ),
-    el('div', { className: 'cal-grid' }, cells),
-    el('p', {
-      className: 'cal-hint muted',
-      text: hasSat ? 'Точка — есть пары. Суббота в расписании есть.' : 'Точка — есть пары.',
-    }),
+    el('div', { className: 'cal-grid' }, weeks),
+    el('div', { className: 'cal-foot' }, [
+      el('div', { className: 'cal-legend' }, [
+        legend('', 'пары'),
+        state.calShowAttendance && attendance.size ? legend('is-attended', 'был') : null,
+        state.calShowAttendance && attendance.size ? legend('is-skipped', 'пропуск') : null,
+      ]),
+      Number(state.calendarMonthOffset || 0) !== 0
+        ? el('button', {
+            type: 'button',
+            className: 'cal-today-btn',
+            text: 'Сегодня',
+            onClick: () => {
+              state.calendarMonthOffset = 0
+              state.weekOffset = 0
+              state.day = weekdayNumFromIso(todayISO()) || state.day
+              if (!refreshTabPanes(['schedule'])) render({ force: true })
+              else softUpdateNav()
+            },
+          })
+        : null,
+    ]),
   ])
 }
 

@@ -149,6 +149,7 @@ import { buildRoomResultsNodes, buildTeacherResultsNodes, renderRoomSearch, rend
 import { buildPersistentPager, getPagerTrack, journalCtx, pagerIndex, pagerSetX, pagerSnapToIndex, pagerWidth, paneTabId, readPaneScroll, renderStudyTab, renderTabBody, resetWindowScroll, restorePaneScroll, sizePagerPanes, softUpdateNav, softUpdateTopLead, withTabScrollPreserved } from './app/pager.js'
 import { cancelGroupPicker, confirmAndLogout, gotoTab, openGroupPicker, openMoreScreen, pickGroupWithFeel, refreshTabPanes, renderTop, selectGroup, sessionPillText, swipe, swipeAbort, swipeApplyOffset, swipeCanStart, swipeFinish, swipeResetFlags, switchTab, tabLeadText } from './app/navigation.js'
 import { wireHub } from './app/hub.js'
+import { loadAttendanceByDate } from './lib/attendance.js'
 import { setInitialDataLoading } from './app/loading-state.js'
 import { programsLoaded } from './app/programs-cache.js'
 import { tabSwitchShieldActive } from './app/tab-shield.js'
@@ -688,6 +689,18 @@ async function boot() {
 
   trackVisit(state.groupId || null)
 
+  // Точки явки в календаре: один запрос в фоне, без ожидания.
+  // У админа и старосты без своего кода отметок нет — функция вернёт пусто,
+  // и календарь просто не нарисует красные точки.
+  loadAttendanceByDate()
+    .then((byDate) => {
+      if (!byDate || !byDate.size) return
+      if (state.tab !== 'schedule' || state.scheduleView !== 'grid') return
+      if (tabSwitchShieldActive() || swipe.busy || swipe.dragging || swipe.trackDir) return
+      if (!refreshTabPanes(['schedule'])) render({ force: true })
+    })
+    .catch(() => {})
+
   refreshDeviceBanStatus()
     .then((banned) => {
       if (banned) render({ force: true })
@@ -1119,7 +1132,7 @@ if ('serviceWorker' in navigator) {
     location.reload()
   })
   navigator.serviceWorker
-    .register(`${base}sw.js?v=169`, { scope: base })
+    .register(`${base}sw.js?v=170`, { scope: base })
     .then((reg) => {
       reg.update().catch(() => {})
       // Сбросить флаг после успешной загрузки нового билда

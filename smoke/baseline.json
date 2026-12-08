@@ -2,45 +2,45 @@
  "steps": [
   {
    "label": "boot",
-   "len": 14390,
-   "nodes": 254,
-   "buttons": 44,
-   "hash": "021690d05008f4be"
+   "len": 19861,
+   "nodes": 385,
+   "buttons": 66,
+   "hash": "44ea7b682586e8ea"
   },
   {
    "label": "tab home",
-   "len": 14390,
-   "nodes": 254,
-   "buttons": 44,
-   "hash": "021690d05008f4be"
+   "len": 19861,
+   "nodes": 385,
+   "buttons": 66,
+   "hash": "44ea7b682586e8ea"
   },
   {
    "label": "tab schedule",
-   "len": 14396,
-   "nodes": 254,
-   "buttons": 44,
-   "hash": "144a2ed553235a56"
+   "len": 19857,
+   "nodes": 385,
+   "buttons": 66,
+   "hash": "9a2b1f350866ec04"
   },
   {
    "label": "tab grades",
-   "len": 14401,
-   "nodes": 254,
-   "buttons": 44,
-   "hash": "8957c7a044a2ac28"
+   "len": 19872,
+   "nodes": 385,
+   "buttons": 66,
+   "hash": "1e24e9f3d88b2b01"
   },
   {
    "label": "tab teachers",
-   "len": 14426,
-   "nodes": 254,
-   "buttons": 44,
-   "hash": "f55e8200529a6fd8"
+   "len": 19897,
+   "nodes": 385,
+   "buttons": 66,
+   "hash": "d384f30aea53e5f4"
   },
   {
    "label": "tab more",
-   "len": 14406,
-   "nodes": 254,
-   "buttons": 44,
-   "hash": "a619468d2e2b5096"
+   "len": 19877,
+   "nodes": 385,
+   "buttons": 66,
+   "hash": "91fd072230942eb1"
   },
   {
    "label": "more:students",
@@ -52,31 +52,31 @@
   },
   {
    "label": "more:contacts",
-   "len": 9356,
-   "nodes": 170,
-   "buttons": 35,
-   "hash": "0183d0f1076823d0"
+   "len": 14827,
+   "nodes": 301,
+   "buttons": 57,
+   "hash": "5c4b67ea6c559bdd"
   },
   {
    "label": "more:overrides",
-   "len": 9363,
-   "nodes": 169,
-   "buttons": 35,
-   "hash": "73de1577e5cd14af"
+   "len": 14834,
+   "nodes": 300,
+   "buttons": 57,
+   "hash": "c8d0aacdb456a99a"
   },
   {
    "label": "more:group",
-   "len": 9356,
-   "nodes": 170,
-   "buttons": 35,
-   "hash": "0183d0f1076823d0"
+   "len": 14827,
+   "nodes": 301,
+   "buttons": 57,
+   "hash": "5c4b67ea6c559bdd"
   },
   {
    "label": "more:support",
-   "len": 10868,
-   "nodes": 193,
-   "buttons": 36,
-   "hash": "511f0ad6e721f4f3"
+   "len": 16339,
+   "nodes": 324,
+   "buttons": 58,
+   "hash": "1386b2745e820cdc"
   },
   {
    "label": "after 1 clicks",

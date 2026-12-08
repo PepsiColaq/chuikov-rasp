@@ -15,7 +15,27 @@ export const COMPARE_GROUP_KEY = 'rasp_compare_group_v1'
 
 export const THEME_KEY = 'rasp_theme_v1'
 
-export const WEEK_MAX = 6
+export const SCHEDULE_VIEW_KEY = 'rasp_schedule_view_v1'
+
+export const WEEK_MAX = 26
+
+function readScheduleView() {
+  try {
+    return localStorage.getItem(SCHEDULE_VIEW_KEY) === 'simple' ? 'simple' : 'grid'
+  } catch {
+    return 'grid'
+  }
+}
+
+export function setScheduleView(mode) {
+  const next = mode === 'simple' ? 'simple' : 'grid'
+  state.scheduleView = next
+  try {
+    localStorage.setItem(SCHEDULE_VIEW_KEY, next)
+  } catch {
+    /* ignore */
+  }
+}
 
 export const splashStartedAt =
   typeof performance !== 'undefined' ? performance.now() : Date.now()
@@ -30,6 +50,10 @@ export const state = {
   calendarOpen: false,
   /** Сдвиг месяца в календаре относительно текущего: 0 — этот, -1 — прошлый */
   calendarMonthOffset: 0,
+  /** Вид расписания: 'grid' (сетка месяца как в МГЮА) | 'simple' (неделя без сетки) */
+  scheduleView: readScheduleView(),
+  /** Показывать персональные точки явки в сетке (если вошёл студент) */
+  calShowAttendance: true,
   groupId: localStorage.getItem(SELECTED_GROUP_KEY) || '',
   /** Вторая группа для сравнения — тоже переживает перезапуск. */
   compareGroupId: (() => {

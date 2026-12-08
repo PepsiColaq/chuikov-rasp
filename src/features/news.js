@@ -9,7 +9,8 @@ import { state } from '../lib/app-state.js'
 import { hapticTap, motionOk, showToast } from '../lib/ui-feedback.js'
 import { getScheduleNowStatus, isFormationSkipHw } from '../screens/schedule.js'
 import { el } from '../lib/security.js'
-import { addNews, deleteNews, getAppSettings, getGroup, getHomework, getNews, getSemesterLabel, getSession, lessonsForDate, listGroups, moveNews, updateNews, uploadHomeworkFiles } from '../lib/store.js'
+import { addNews, deleteNews, getAppSettings, getDb, getGroup, getHomework, getLessons, getNews, getSemesterLabel, getSession, lessonsForDate, listGroups, moveNews, resolveLesson, updateNews, uploadHomeworkFiles } from '../lib/store.js'
+import { addDaysISO, formatDateRu, typeLabel } from '../lib/time.js'
 import { hub } from '../app/hub.js'
 
 // Эти функции живут в main.js — зовём их через мост, а не импортом (иначе цикл).
@@ -1547,44 +1548,96 @@ export function renderHome() {
   const status = getScheduleNowStatus(group.id, today, todayLessons)
   wrap.append(renderHomeNow(status, group))
 
-  // —— ДЗ на сегодня
-  const hwToday = getHomework(group.id).filter(
-    (h) => !isFormationSkipHw(h) && h.dueDate === today,
-  )
-  if (hwToday.length) {
+  // —— Ближайшее ДЗ (сегодня + 2 дня)
+  const tomorrow = addDaysISO(today, 1)
+  const dayAfter = addDaysISO(today, 2)
+  const hwUpcoming = getHomework(group.id)
+    .filter((h) => !isFormationSkipHw(h) && h.dueDate && h.dueDate >= today && h.dueDate <= dayAfter)
+    .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))
+  if (hwUpcoming.length) {
+    const dueLabel = (iso) => (iso === today ? 'сегодня' : iso === tomorrow ? 'завтра' : formatDateRu(iso))
     wrap.append(
       el('div', { className: 'card home-hw' }, [
         el('div', { className: 'home-card-head' }, [
-          el('h3', { text: 'Сдать сегодня' }),
-          el('span', { className: 'muted', text: String(hwToday.length) }),
+          el('h3', { text: 'Ближайшее ДЗ' }),
+          el('button', {
+            type: 'button',
+            className: 'home-feed-more',
+            text: `Всё (${hwUpcoming.length})`,
+            onClick: () => {
+              state.studyMode = 'hw'
+              gotoTab('grades', { animate: true })
+            },
+          }),
         ]),
-        ...hwToday.slice(0, 4).map((h) =>
+        ...hwUpcoming.slice(0, 5).map((h) =>
           el('div', { className: 'home-hw-row' }, [
-            el('strong', { text: h.subject || 'Предмет' }),
-            h.text ? el('span', { className: 'muted', text: shortSubjectLabel(h.text, 70) }) : null,
+            el('div', { className: 'home-hw-row-top' }, [
+              el('strong', { text: h.subject || 'Предмет' }),
+              el('span', {
+                className: `home-hw-due${h.dueDate === today ? ' is-today' : ''}`,
+                text: dueLabel(h.dueDate),
+              }),
+            ]),
+            h.text ? el('span', { className: 'muted', text: shortSubjectLabel(h.text, 76) }) : null,
           ]),
         ),
       ]),
     )
   }
 
-  // —— Быстрые переходы: таб + необязательный подэкран профиля
+  // —— Ближайшие замены
+  const ovrUpcoming = (getDb()?.overrides || [])
+    .filter((o) => o.groupId === group.id && o.date && o.date >= today)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+  if (ovrUpcoming.length) {
+    wrap.append(
+      el('div', { className: 'card home-overrides' }, [
+        el('div', { className: 'home-card-head' }, [
+          el('h3', { text: 'Ближайшие замены' }),
+          el('button', {
+            type: 'button',
+            className: 'home-feed-more',
+            text: 'Все',
+            onClick: () => openMoreScreen('overrides'),
+          }),
+        ]),
+        ...ovrUpcoming.slice(0, 4).map((o) => {
+          const lesson = getLessons(group.id).find((l) => l.id === o.lessonId)
+          const view = lesson ? resolveLesson(lesson, o) : null
+          const detail = [
+            lesson?.subject || 'Пара',
+            o.type === 'cancelled'
+              ? 'пары не будет'
+              : [
+                  view?.effectiveSubject && view.effectiveSubject !== lesson?.subject ? `→ ${view.effectiveSubject}` : '',
+                  o.newRoom ? `ауд. ${o.newRoom}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
+          ]
+            .filter(Boolean)
+            .join(' · ')
+          return el('div', { className: 'home-hw-row' }, [
+            el('div', { className: 'home-hw-row-top' }, [
+              el('strong', { text: typeLabel(o.type) }),
+              el('span', {
+                className: 'home-hw-due',
+                text: o.date === today ? 'сегодня' : o.date === tomorrow ? 'завтра' : formatDateRu(o.date),
+              }),
+            ]),
+            el('span', { className: 'muted', text: shortSubjectLabel(detail, 84) }),
+          ])
+        }),
+      ]),
+    )
+  }
+
+  // —— Быстрые переходы (только то, чего нет в нижней панели)
   const tiles = [
-    { tab: 'schedule', title: 'Расписание', sub: 'Все пары на неделю' },
-    { tab: 'grades', title: 'Журнал', sub: 'Оценки и посещаемость', before: () => (state.studyMode = 'grades') },
-    { tab: 'grades', title: 'Домашка', sub: 'Что задали', before: () => (state.studyMode = 'hw') },
-    {
-      tab: 'grades',
-      title: 'Итоговые',
-      sub: 'Средний балл и прогноз',
-      before: () => {
-        state.studyMode = 'grades'
-        state.gradesMode = 'final'
-      },
-    },
-    { tab: 'teachers', title: 'Справочник', sub: 'Препод или кабинет' },
-    { tab: 'more', more: 'group', title: 'Моя группа', sub: 'Одногруппники и контакты' },
     { tab: 'more', more: 'overrides', title: 'Замены', sub: 'Отмены и переносы' },
+    { tab: 'more', more: 'group', title: 'Моя группа', sub: 'Одногруппники и контакты' },
+    { tab: 'more', more: 'compare', title: 'Сравнить группы', sub: 'Общие окна и пары' },
     { programs: 'dpo', title: 'Доп. образование', sub: 'Программы и набор' },
     { programs: 'club', title: 'Кружки и секции', sub: 'Куда записаться' },
     { tab: 'more', more: 'support', title: 'Техподдержка', sub: 'Написать в поддержку' },

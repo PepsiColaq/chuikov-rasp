@@ -143,7 +143,9 @@ function renderEditorGradesHome(ctx) {
     ])
   }
   const date = ctx.dateForWeekday(ctx.state.day)
-  const lessons = ctx.getLessons(group.id).filter((l) => Number(l.day) === Number(ctx.state.day))
+  const lessons = ctx.lessonsOn
+    ? ctx.lessonsOn(group.id, date)
+    : ctx.getLessons(group.id).filter((l) => Number(l.day) === Number(ctx.state.day))
 
   // Свой переключатель дней: раньше день менялся только на вкладке «Пары».
   const hasSat = ctx.getLessons(group.id, 6).length > 0

@@ -88,8 +88,11 @@ console.log('\n── Сценарий 1: новый посетитель ──
   await tick(700)
 
   check('группа запомнилась', !!w.localStorage.getItem('rasp_selected_group_v3'), w.localStorage.getItem('rasp_selected_group_v3'))
-  const shown = (w.document.querySelector('#app .group-title-btn h1')?.textContent || '').trim()
-  check('группа показана в шапке', shown === name, `шапка «${shown}», ждали «${name}»`)
+  // В шапке после названия стоит «▾» — приглашение сменить группу.
+  // Сравниваем по началу строки: сама стрелка к названию не относится.
+  const shownRaw = (w.document.querySelector('#app .group-title-btn h1')?.textContent || '').trim()
+  const shown = shownRaw.replace(/\s*[▾⌄▼]\s*$/, '').trim()
+  check('группа показана в шапке', shown === name, `шапка «${shownRaw}», ждали «${name}»`)
   check('меню появилось', w.document.querySelectorAll('#app nav button').length >= 5)
 }
 
