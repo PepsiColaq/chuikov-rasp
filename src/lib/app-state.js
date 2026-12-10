@@ -13,6 +13,9 @@ export const SELECTED_GROUP_KEY = 'rasp_selected_group_v3'
 /** Вторая группа для сравнения расписаний — запоминается между заходами. */
 export const COMPARE_GROUP_KEY = 'rasp_compare_group_v1'
 
+/** Вторая группа для сравнения СЕССИЙ — отдельный ключ, чтобы экраны не спорили. */
+export const COMPARE_SESSION_GROUP_KEY = 'rasp_compare_session_group_v1'
+
 export const THEME_KEY = 'rasp_theme_v1'
 
 export const SCHEDULE_VIEW_KEY = 'rasp_schedule_view_v1'
@@ -85,6 +88,14 @@ export const state = {
   })(),
   /** День недели в сравнении групп: 0 — ещё не выбран, берём как в расписании. */
   compareDay: 0,
+  /** Вторая группа для сравнения сессий — отдельно от недельного сравнения. */
+  compareSessionGroupId: (() => {
+    try {
+      return localStorage.getItem(COMPARE_SESSION_GROUP_KEY) || ''
+    } catch {
+      return ''
+    }
+  })(),
   day: ((d) => (d === 0 || d === 6 ? 1 : d))(clockNow().getDay()),
   weekOffset: 0,
   prevGroupId: '',
@@ -133,6 +144,7 @@ export const state = {
   roomsAccessQuery: '',
   /** Поиск в выдаче доступа к сравнению групп */
   compareAccessQuery: '',
+  sessionAccessQuery: '',
   bansQuery: '',
   /** id кода с формой «забанить + причина» */
   adminBanId: '',

@@ -11,12 +11,13 @@ import { flash, hapticTap, motionOk, paintFlashSlot, showToast } from '../lib/ui
 import { isIosDevice, isStandaloneApp, renderInstallCard, setInstallHelpOpen, tryNativeInstall } from '../lib/install.js'
 import { el } from '../lib/security.js'
 import { groupmates, listMyMarks, setMyContacts, setOwnStudentCode, setStudentRole, staffList, staffSet } from '../lib/journal.js'
-import { canCompareGroups, canUseFreeRooms, clearProfileAvatar, getClosedMessage, getGroup, getLocalBanReason, getSession, isLocalDeviceBanned, isRemoteMode, listGroups, loginWithCode, logout, uploadProfileAvatar } from '../lib/store.js'
+import { canCompareGroups, canCompareSession, canUseFreeRooms, clearProfileAvatar, getClosedMessage, getGroup, getLocalBanReason, getSession, isLocalDeviceBanned, isRemoteMode, listGroups, loginWithCode, logout, sessionLessonsForGroup, uploadProfileAvatar } from '../lib/store.js'
 import { renderStudentsScreen } from '../journal-ui.js'
 import { checkConnectivity } from '../lib/supabase.js'
 import { hub } from '../app/hub.js'
 import { tabSwitchShieldActive } from '../app/tab-shield.js'
 import { renderCompare } from './compare.js'
+import { renderCompareSession } from './compare-session.js'
 import { frameSize, isRoundFrame, outputSize } from '../lib/crop-geometry.js'
 
 /**
@@ -203,6 +204,7 @@ export function renderMore() {
   if (state.moreScreen === 'support') return renderMoreSupport()
   if (state.moreScreen === 'students') return renderMoreStudents()
   if (state.moreScreen === 'compare') return renderCompare()
+  if (state.moreScreen === 'compareSession') return renderCompareSession()
   // Доп. образование и кружки живут только на главной — см. renderHome().
   return MORE_UI_V2 ? renderMoreV2() : renderMoreClassic()
 }
@@ -861,6 +863,13 @@ export function renderMoreGroup() {
   return panel
 }
 
+/** Есть ли у группы расписание сессии — иначе кнопку сравнения показывать нечего. */
+function sessionHasLessons() {
+  const groupId = state.groupId
+  if (!groupId) return false
+  return sessionLessonsForGroup(groupId).length > 0
+}
+
 export function renderMoreV2() {
   const group = getGroup(state.groupId)
   const session = getSession()
@@ -986,7 +995,7 @@ export function renderMoreV2() {
       ? moreSettingsRow({
           icon: 'key',
           title: 'Коды студентов',
-          sub: 'Выдать код, роли, добавить студента',
+          sub: 'Выдать код, роли, добавить или убрать студента',
           onClick: () => {
             state.moreScreen = 'students'
             render({ force: true })
@@ -1002,6 +1011,19 @@ export function renderMoreV2() {
             : 'Когда вы пересекаетесь',
           onClick: () => {
             state.moreScreen = 'compare'
+            render({ force: true })
+          },
+        })
+      : null,
+    canCompareSession(session) && sessionHasLessons()
+      ? moreSettingsRow({
+          icon: 'compare',
+          title: 'Сравнить сессию',
+          sub: state.compareSessionGroupId && getGroup(state.compareSessionGroupId)
+            ? `С ${getGroup(state.compareSessionGroupId).name}: дни и экзамены`
+            : 'Общие дни, пары и экзамены',
+          onClick: () => {
+            state.moreScreen = 'compareSession'
             render({ force: true })
           },
         })
@@ -1306,6 +1328,23 @@ export function renderMoreClassic() {
         text: 'Открыть сравнение',
         onClick: () => {
           state.moreScreen = 'compare'
+          render({ force: true })
+        },
+      }),
+    ]),
+    el('div', { className: 'card' }, [
+      el('h3', { text: 'Сравнить сессию' }),
+      el('p', {
+        className: 'muted',
+        style: 'margin:0 0 10px',
+        text: 'Общие дни сессии, совпадающие пары и экзамены двух групп.',
+      }),
+      el('button', {
+        type: 'button',
+        className: 'btn secondary',
+        text: 'Открыть сравнение сессий',
+        onClick: () => {
+          state.moreScreen = 'compareSession'
           render({ force: true })
         },
       }),

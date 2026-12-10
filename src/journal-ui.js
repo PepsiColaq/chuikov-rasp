@@ -6,19 +6,27 @@ import {
   buildJournalReport,
   canGradeGroup,
   deleteGrade as deleteGradeRpc,
+  deleteStudent,
   GRADE_KINDS,
+  listArchivedStudents,
   listJournalMarks,
   listLessonGrades,
   listMyMarks,
   listStudents,
   newStudentCode,
+  restoreStudent,
   setOwnStudentCode,
   setStudentCode,
   setStudentRole,
   upsertMark,
 } from './lib/journal.js'
 import { DAY_SHORT } from './data/seed.js'
-import { getSession } from './lib/store.js'
+import {
+  addStarostaCode,
+  getSession,
+  listStarostaCodes,
+  revokeStarostaCode,
+} from './lib/store.js'
 import {
   ensureGrades,
   groupGradesByStudent,
@@ -1199,7 +1207,42 @@ export function renderStudentsScreen(opts = {}) {
             }),
           )
         }
-        row.append(form, roleRow)
+
+        // Убрать из группы. Мягкое удаление: оценки и отметки остаются,
+        // вернуть можно отсюда же — из «Убранных».
+        let confirmDelete = false
+        const delBtn = el('button', {
+          type: 'button',
+          className: 'students-remove',
+          text: 'Убрать из группы',
+          onClick: async () => {
+            if (!confirmDelete) {
+              confirmDelete = true
+              delBtn.textContent = 'Точно убрать? Оценки сохранятся'
+              delBtn.classList.add('is-confirm')
+              return
+            }
+            if (busy) return
+            busy = true
+            delBtn.disabled = true
+            try {
+              await deleteStudent(student.id)
+              flash(`${personSurname(student)} убран из группы. Вернуть — внизу, «Убранные».`)
+              openId = ''
+              await load()
+            } catch (err) {
+              flash(err.message, true)
+              delBtn.disabled = false
+              delBtn.textContent = 'Убрать из группы'
+              delBtn.classList.remove('is-confirm')
+              confirmDelete = false
+            } finally {
+              busy = false
+            }
+          },
+        })
+
+        row.append(form, roleRow, delBtn)
       }
       list.append(row)
     })
@@ -1223,7 +1266,162 @@ export function renderStudentsScreen(opts = {}) {
       }
     })
     list.append(add)
+
+    // Архив: кого убрали и можно вернуть. Показываем всегда — иначе человек
+    // не поймёт, куда делся студент, и будет добавлять его заново дублем.
+    const archiveBox = el('div', { className: 'students-archive' })
+    list.append(archiveBox)
+    void paintArchive(archiveBox)
   }
+
+  /** «Убранные»: список тех, кого можно вернуть одним нажатием. */
+  const paintArchive = async (host) => {
+    host.replaceChildren()
+    let rows = []
+    try {
+      rows = await listArchivedStudents(groupId)
+    } catch {
+      // Старый сервер без архива — просто не показываем блок.
+      return
+    }
+    if (!rows.length) return
+
+    host.append(
+      el('h3', { className: 'students-archive-title', text: `Убранные · ${rows.length}` }),
+    )
+    for (const st of rows) {
+      const name = personSurname(st)
+      host.append(
+        el('div', { className: 'students-archive-row' }, [
+          el('span', { className: 'students-archive-name', text: name }),
+          el('button', {
+            type: 'button',
+            className: 'journal-link',
+            text: 'Вернуть',
+            onClick: async (e) => {
+              e.currentTarget.disabled = true
+              try {
+                await restoreStudent(st.id)
+                flash(`${name} снова в группе`)
+                await load()
+              } catch (err) {
+                flash(err.message, true)
+                e.currentTarget.disabled = false
+              }
+            },
+          }),
+        ]),
+      )
+    }
+  }
+
+  /*
+   * «Коды группы» — те самые коды с синей подписью («Командир», «Зам»),
+   * которые раньше выдавались только из админ-панели. Без этого староста
+   * не мог выдать доступ, не имея главного админа под рукой.
+   */
+  const codesBox = el('div', { className: 'students-group-codes' })
+  list.append(codesBox)
+
+  const paintGroupCodes = async () => {
+    codesBox.replaceChildren()
+    let rows = []
+    try {
+      rows = (await listStarostaCodes()).filter((r) => r.groupId === groupId && !r.allGroups)
+    } catch (err) {
+      // Нет прав/старый сервер — блок просто не показываем.
+      return
+    }
+
+    codesBox.append(
+      el('h3', { className: 'students-archive-title', text: 'Коды группы' }),
+      el('p', {
+        className: 'muted',
+        style: 'margin:0 0 8px;font-size:12.5px',
+        text: 'Отдельный код-вход без студента: человек входит и сразу становится старостой с этой подписью.',
+      }),
+    )
+
+    if (!rows.length) {
+      codesBox.append(el('p', { className: 'muted', text: 'Пока нет отдельных кодов.' }))
+    }
+
+    for (const row of rows) {
+      const badge = (row.roleTitle || '').trim() || 'Староста'
+      codesBox.append(
+        el('div', { className: 'students-code-row' }, [
+          el('span', { className: 'students-code-main' }, [
+            el('span', { className: 'students-code-label', text: row.label || 'без имени' }),
+            el('span', { className: 'students-code-badge', text: badge }),
+          ]),
+          el('span', {
+            className: row.code ? 'students-code-value' : 'students-code-value is-empty',
+            text: row.code || 'код не сохранён',
+          }),
+          el('button', {
+            type: 'button',
+            className: 'journal-link',
+            text: 'Отозвать',
+            onClick: async (e) => {
+              e.currentTarget.disabled = true
+              try {
+                await revokeStarostaCode(row.id)
+                flash('Код отозван')
+                await paintGroupCodes()
+              } catch (err) {
+                flash(err.message, true)
+                e.currentTarget.disabled = false
+              }
+            },
+          }),
+        ]),
+      )
+    }
+
+    const gName = el('input', { maxlength: '64', placeholder: 'Сидорова' })
+    const gRole = el('input', { maxlength: '32', placeholder: 'Командир (пусто = Староста)' })
+    const gCode = el('input', { maxlength: '64', placeholder: 'Код, от 8 символов', autocomplete: 'off' })
+    const gForm = el('form', { className: 'journal-add students-add' })
+    gForm.append(
+      gName,
+      gRole,
+      gCode,
+      el('button', {
+        type: 'button',
+        className: 'journal-link',
+        text: 'Случайный',
+        onClick: () => {
+          gCode.value = newStudentCode()
+        },
+      }),
+      el('button', { type: 'submit', className: 'journal-link', text: 'Выдать код' }),
+    )
+    gForm.addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const name = gName.value.trim()
+      const code = gCode.value.trim()
+      if (!name) {
+        flash('Напиши имя (Сидорова…)', true)
+        return
+      }
+      if (code.length < 8) {
+        flash('Код: минимум 8 символов', true)
+        return
+      }
+      try {
+        await addStarostaCode(groupId, code, name, gRole.value.trim())
+        flash(`Код выдан · ${name}. Скинь: ${code}`)
+        gName.value = ''
+        gRole.value = ''
+        gCode.value = ''
+        await paintGroupCodes()
+      } catch (err) {
+        flash(err.message, true)
+      }
+    })
+    codesBox.append(gForm)
+  }
+  void paintGroupCodes()
 
   paintHead()
   box.append(head, list)

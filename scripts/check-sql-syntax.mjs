@@ -77,8 +77,13 @@ for (const b of blocks) {
 const orphan = []
 lines.forEach((line, i) => {
   if (!/^(from|where|and|or|into)\b/i.test(line.trim())) return
-  const prev = lines.slice(Math.max(0, i - 4), i).join(' ')
-  if (!/\b(select|update|delete|insert|values|set)\b/i.test(prev)) {
+  // Смотрим назад до предыдущей точки с запятой — это и есть граница оператора.
+  // Так длинный select с перечислением полей не считается «обрезанным»,
+  // а реально потерянный select всё ещё ловится.
+  let start = i - 1
+  while (start >= 0 && !/;\s*$/.test(lines[start])) start--
+  const stmt = lines.slice(start + 1, i).join(' ')
+  if (!/\b(select|update|delete|insert|values|set)\b/i.test(stmt)) {
     orphan.push(`${i + 1}: ${line.trim().slice(0, 40)}`)
   }
 })

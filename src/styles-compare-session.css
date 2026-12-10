@@ -1,0 +1,238 @@
+/* ── Сравнение сессий: два списка рядом, дата слева ────────────────── */
+
+.sescmp-pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sescmp-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sescmp-pill.is-empty {
+  background: transparent;
+  border: 1px dashed var(--line);
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.sescmp-arrow {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Сводка: четыре цифры одним взглядом. */
+.sescmp-summary {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.sescmp-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+
+.sescmp-stat strong {
+  font-size: 20px;
+  line-height: 1.1;
+  color: var(--accent);
+}
+
+.sescmp-stat span {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+/* День: дата в узкой колонке, справа две колонки групп. */
+.sescmp-day,
+.sescmp-exam-day {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.sescmp-day:first-of-type,
+.sescmp-exam-day:first-of-type {
+  border-top: none;
+}
+
+.sescmp-date {
+  flex: 0 0 46px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding-top: 2px;
+}
+
+.sescmp-date strong {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sescmp-date span {
+  font-size: 10.5px;
+  color: var(--muted);
+  text-transform: lowercase;
+}
+
+.sescmp-day-body,
+.sescmp-exam-cols {
+  flex: 1;
+  min-width: 0;
+}
+
+.sescmp-exam-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.sescmp-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sescmp-col-head {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.sescmp-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.sescmp-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sescmp-subject {
+  color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sescmp-room {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.sescmp-kind {
+  /* Тоньше, чем в расписании: тут строк много и они мелкие. */
+  font-size: 9.5px;
+  padding: 1px 6px;
+}
+
+.sescmp-kind.is-exam {
+  background: color-mix(in srgb, #b42318 12%, transparent);
+  color: #b42318;
+}
+
+.sescmp-kind.is-credit {
+  background: color-mix(in srgb, #1b7f4b 12%, transparent);
+  color: #1b7f4b;
+}
+
+html[data-theme='dark'] .sescmp-kind.is-exam {
+  color: #ff9b93;
+  background: color-mix(in srgb, #ff9b93 18%, transparent);
+}
+
+html[data-theme='dark'] .sescmp-kind.is-credit {
+  color: #7ede9f;
+  background: color-mix(in srgb, #7ede9f 16%, transparent);
+}
+
+.sescmp-none {
+  font-size: 12px;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.sescmp-day-head {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.sescmp-tag {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--muted);
+}
+
+.sescmp-tag.is-same {
+  background: color-mix(in srgb, #b42318 12%, transparent);
+  color: #b42318;
+}
+
+.sescmp-tag.is-room {
+  background: color-mix(in srgb, #1b7f4b 12%, transparent);
+  color: #1b7f4b;
+}
+
+.sescmp-tag.is-none {
+  background: transparent;
+  border: 1px dashed var(--line);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+html[data-theme='dark'] .sescmp-tag.is-same {
+  color: #ff9b93;
+  background: color-mix(in srgb, #ff9b93 18%, transparent);
+}
+
+html[data-theme='dark'] .sescmp-tag.is-room {
+  color: #7ede9f;
+  background: color-mix(in srgb, #7ede9f 16%, transparent);
+}
+
+.sescmp-day.is-same {
+  background: color-mix(in srgb, #b42318 4%, transparent);
+  border-radius: 10px;
+  padding-left: 8px;
+  padding-right: 8px;
+  margin: 0 -8px;
+}
+
+@media (max-width: 360px) {
+  .sescmp-exam-cols {
+    grid-template-columns: 1fr;
+  }
+  .sescmp-summary {
+    grid-template-columns: 1fr;
+  }
+}

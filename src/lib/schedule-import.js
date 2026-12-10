@@ -218,12 +218,60 @@ export function parseScheduleBook(book, opts = {}) {
     if (key && !siteByKey.has(key)) siteByKey.set(key, g)
   }
 
-  const groupMap = groups.map((g) => ({
-    ...g,
-    key: groupSearchKey(g.name),
-    site: siteByKey.get(groupSearchKey(g.name)) || null,
-    count: 0,
-  }))
+  /*
+   * Мягкий ключ — на случай, когда в файле группа записана иначе, чем на сайте.
+   * Реальные примеры:
+   *   «0903-ПСА1»      → на сайте «0903Ю-ПСА1»  (в файле забыли «Ю»);
+   *   «0901-ЭБАС-01»   → на сайте «ЭБАС-01»     (в базе без года).
+   *
+   * Точный ключ такие пары не находит, и пары молча пропадали — при импорте
+   * через сайт это теряло больше сотни пар.
+   *
+   * Осторожность важнее полноты: «ПСА1» есть и у 0902, и у 0903. Ошибиться
+   * годом — значит показать чужой группе чужие экзамены. Поэтому:
+   *   1) сравниваем «тело» названия (без года и без «Ю»);
+   *   2) если подходит ровно одна группа — берём её;
+   *   3) если несколько — берём ту, у которой совпал год;
+   *   4) иначе — ту единственную, что записана вообще без года;
+   *   5) иначе не угадываем и оставляем «нет на сайте».
+   */
+  const splitName = (name) => {
+    const raw = String(name || '').toUpperCase().replace(/Ё/g, 'Е')
+    const key = groupSearchKey(raw).replace(/Ю/g, '')
+    const yearMatch = /^(\d{4})/.exec(key)
+    const year = yearMatch ? yearMatch[1] : ''
+    const body = key.replace(/^\d{4}/, '')
+    return { year, body }
+  }
+
+  const siteByLoose = new Map()
+  for (const g of siteGroups) {
+    const { year, body } = splitName(g.name)
+    if (!body) continue
+    if (!siteByLoose.has(body)) siteByLoose.set(body, [])
+    siteByLoose.get(body).push({ group: g, year })
+  }
+
+  const softMatch = (name) => {
+    const { year, body } = splitName(name)
+    const candidates = siteByLoose.get(body) || []
+    if (!candidates.length) return null
+    if (candidates.length === 1) return candidates[0].group
+    if (year) {
+      const sameYear = candidates.filter((c) => c.year === year)
+      if (sameYear.length === 1) return sameYear[0].group
+    }
+    const yearless = candidates.filter((c) => !c.year)
+    if (yearless.length === 1) return yearless[0].group
+    return null
+  }
+
+  const groupMap = groups.map((g) => {
+    const key = groupSearchKey(g.name)
+    let site = siteByKey.get(key) || null
+    if (!site) site = softMatch(g.name)
+    return { ...g, key, site, count: 0 }
+  })
 
   // Даты по каждому блоку: колонка → [{row, iso}]
   const datesByBlock = new Map()

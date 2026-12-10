@@ -460,7 +460,10 @@ export function renderAddHwInline(groupId, lesson) {
         subject: lesson.subject,
         text: ta.value,
         dueDate: due.value,
-        lessonId: lesson.id,
+        // У пары сессии id из session_lessons (sl_…), а homework.lesson_id
+        // смотрит на lessons — вставка падала по внешнему ключу. Подпись
+        // всё равно ищется по предмету и дате, поэтому id не нужен.
+        lessonId: lesson.session ? null : lesson.id,
         attachments,
       })
       if (btn) btn.textContent = 'Добавлено ✓'

@@ -1490,6 +1490,17 @@ function payloadCanCompareGroups(payload, role, fallback = false) {
   )
 }
 
+/** Право сравнивать сессии двух групп. Админу и куратору — всегда. */
+function payloadCanCompareSession(payload, role, fallback = false) {
+  if (role === 'admin' || role === 'curator') return true
+  return (
+    payload?.canCompareSession === true ||
+    payload?.cancomparesession === true ||
+    payload?.can_compare_session === true ||
+    !!fallback
+  )
+}
+
 /** Сервер: бан этого браузера (visitor_id). */
 export async function refreshDeviceBanStatus() {
   if (!supabaseConfigured || !supabase) return isLocalDeviceBanned()
@@ -1575,6 +1586,11 @@ export async function validateRemoteSession() {
         payload.role || s.role,
         s.canCompareGroups,
       ),
+      canCompareSession: payloadCanCompareSession(
+        payload,
+        payload.role || s.role,
+        s.canCompareSession,
+      ),
       label: payload.label != null ? sanitizeText(payload.label, 64) : s.label,
       roleTitle:
         payload.roleTitle != null || payload.roletitle != null || payload.role_title != null
@@ -1593,6 +1609,7 @@ export async function validateRemoteSession() {
       next.allGroups = false
       next.canFreeRooms = false
       next.canCompareGroups = false
+      next.canCompareSession = false
     }
     writeSession(next)
     return next
@@ -1618,6 +1635,16 @@ export function canCompareGroups(session = getSession()) {
   if (!session) return false
   if (session.role === 'admin') return true
   return !!session.canCompareGroups
+}
+
+/**
+ * Право открывать сравнение сессий двух групп.
+ * Админу и куратору — всегда, остальным — по флагу из админки.
+ */
+export function canCompareSession(session = getSession()) {
+  if (!session) return false
+  if (session.role === 'admin' || session.role === 'curator') return true
+  return !!session.canCompareSession
 }
 
 /** Сколько секунд ещё нельзя входить (0 — не заблокировано/миграция не применена). */
@@ -1724,6 +1751,7 @@ async function loginAsCurator(clean) {
     allGroups: !(payload.groupId || payload.groupid),
     canFreeRooms: false,
     canCompareGroups: payloadCanCompareGroups(payload, 'curator'),
+    canCompareSession: true,
     token: payload.token,
     label: sanitizeText(payload.label || '', 64),
     roleTitle: 'Куратор',
@@ -1815,6 +1843,7 @@ export async function loginWithCode(code, groupIdHint = null, who = '') {
           allGroups,
           canFreeRooms: payloadCanFreeRooms(payload, role),
           canCompareGroups: payloadCanCompareGroups(payload, role),
+          canCompareSession: payloadCanCompareSession(payload, role),
           token,
           label,
           roleTitle,
@@ -1858,6 +1887,11 @@ export async function loginWithCode(code, groupIdHint = null, who = '') {
               p,
               session.role,
               session.canCompareGroups,
+            )
+            session.canCompareSession = payloadCanCompareSession(
+              p,
+              session.role,
+              session.canCompareSession,
             )
             writeSession(session)
           }
@@ -2562,11 +2596,23 @@ export async function deactivateGroup(groupId) {
 
 export async function addStarostaCode(groupId, newCode, label = '', roleTitle = '') {
   const session = getSession()
-  if (!session || session.role !== 'admin') throw new Error('Только админ')
+  if (!session) throw new Error('Сначала войди')
+  const canIssue =
+    session.role === 'admin' ||
+    session.role === 'curator' ||
+    session.role === 'starosta'
+  if (!canIssue) throw new Error('Коды выдаёт староста группы, куратор или админ')
   const code = sanitizeText(newCode, LIMITS.accessCode)
   const note = sanitizeText(label, 64)
   const title = sanitizeText(roleTitle, 32)
   const allGroups = groupId === ALL_GROUPS_ID
+  // Код «на все группы» — это фактически права админа. Только админ.
+  if (allGroups && session.role !== 'admin') {
+    throw new Error('Код на все группы выдаёт только админ')
+  }
+  if (session.role !== 'admin' && session.groupId && groupId !== session.groupId) {
+    throw new Error('Коды выдаются только своей группе')
+  }
   if (!note) throw new Error('Укажи имя (Сидорова…)')
   if (code.length < LIMITS.minCodeLength) throw new Error(`Код: мин. ${LIMITS.minCodeLength} символов`)
 
@@ -2618,9 +2664,18 @@ export async function addStarostaCode(groupId, newCode, label = '', roleTitle = 
   return { id, groupId, allGroups: false, label: note, roleTitle: title, code }
 }
 
+/**
+ * Коды группы. Админ видит все, староста и куратор — только свои
+ * (сервер сам ограничивает выборку, см. rasp_list_starosta_codes).
+ */
 export async function listStarostaCodes() {
   const session = getSession()
-  if (!session || session.role !== 'admin') throw new Error('Только админ')
+  if (!session) throw new Error('Сначала войди')
+  const canSeeCodes =
+    session.role === 'admin' ||
+    session.role === 'curator' ||
+    session.role === 'starosta'
+  if (!canSeeCodes) throw new Error('Коды видит староста, куратор или админ')
   if (supabaseConfigured) {
     if (!session.token) throw new Error('Нет связи с общей базой — обнови страницу и войди снова')
     const { data, error } = await supabase.rpc('rasp_list_starosta_codes', {
@@ -2655,6 +2710,10 @@ export async function listStarostaCodes() {
           r.canCompareGroups === true ||
           r.cancomparegroups === true ||
           r.can_compare_groups === true,
+        canCompareSession:
+          r.canCompareSession === true ||
+          r.cancomparesession === true ||
+          r.can_compare_session === true,
         banned: r.banned === true,
         banReason: r.banReason || r.banreason || r.ban_reason || '',
       }
@@ -2675,6 +2734,7 @@ export async function listStarostaCodes() {
       active: true,
       canFreeRooms: !!c.canFreeRooms,
       canCompareGroups: !!c.canCompareGroups,
+      canCompareSession: !!c.canCompareSession,
       banned: !!c.banned,
       banReason: c.banReason || '',
     })
@@ -2694,6 +2754,7 @@ export async function listStarostaCodes() {
         active: true,
         canFreeRooms: !!c.canFreeRooms,
         canCompareGroups: !!c.canCompareGroups,
+        canCompareSession: !!c.canCompareSession,
         banned: !!c.banned,
         banReason: c.banReason || '',
       })
@@ -2777,6 +2838,47 @@ export async function setCodeCompareGroups(codeId, enabled) {
   throw new Error('Код не найден')
 }
 
+/**
+ * Выдать/забрать право «сравнить сессию».
+ * Отдельный флаг от canCompareGroups: это другая кнопка и другой экран.
+ */
+export async function setCodeCompareSession(codeId, enabled) {
+  const session = getSession()
+  if (!session || session.role !== 'admin') throw new Error('Только админ')
+  if (supabaseConfigured) {
+    if (!session.token) throw new Error('Нет связи с общей базой — обнови страницу и войди снова')
+    const { data, error } = await supabase.rpc('rasp_set_code_compare_session', {
+      p_token: session.token,
+      p_code_id: codeId,
+      p_enabled: !!enabled,
+    })
+    if (error) {
+      const msg = rpcErrorMessage(error)
+      if (/could not find|does not exist|schema cache/i.test(msg)) {
+        throw new Error('На сервере ещё нет права на сравнение сессий — выполни supabase/v170_group_admin.sql')
+      }
+      throw new Error(msg)
+    }
+    return data
+  }
+  for (const c of db.globalStarostaCodes || []) {
+    if (c.id === codeId && c.active !== false) {
+      c.canCompareSession = !!enabled
+      saveRaw(db)
+      return { id: codeId, canCompareSession: !!enabled }
+    }
+  }
+  for (const g of db.groups) {
+    const c = (g.starostaCodes || []).find((x) => x.id === codeId && x.active !== false)
+    if (c) {
+      c.canCompareSession = !!enabled
+      saveRaw(db)
+      return { id: codeId, canCompareSession: !!enabled }
+    }
+  }
+  throw new Error('Код не найден')
+}
+
 export async function banStarostaCode(codeId, reason = '') {
   const session = getSession()
   if (!session || session.role !== 'admin') throw new Error('Только админ')
@@ -2845,7 +2947,12 @@ export async function unbanStarostaCode(codeId) {
 
 export async function setStarostaRoleTitle(codeId, roleTitle = '') {
   const session = getSession()
-  if (!session || session.role !== 'admin') throw new Error('Только админ')
+  if (!session) throw new Error('Сначала войди')
+  const canSet =
+    session.role === 'admin' ||
+    session.role === 'curator' ||
+    session.role === 'starosta'
+  if (!canSet) throw new Error('Подпись меняет староста группы, куратор или админ')
   const title = sanitizeText(roleTitle, 32)
   if (supabaseConfigured) {
     if (!session.token) throw new Error('Нет связи с общей базой — обнови страницу и войди снова')
@@ -2879,7 +2986,15 @@ export async function setStarostaRoleTitle(codeId, roleTitle = '') {
 
 export async function revokeStarostaCode(codeId) {
   const session = getSession()
-  if (!session || session.role !== 'admin') throw new Error('Только админ')
+  if (!session) throw new Error('Сначала войди')
+  const canRevoke =
+    session.role === 'admin' ||
+    session.role === 'curator' ||
+    session.role === 'starosta'
+  if (!canRevoke) throw new Error('Коды отзывает староста группы, куратор или админ')
+  if (session.role !== 'admin' && session.codeId && codeId === session.codeId) {
+    throw new Error('Нельзя отозвать свой собственный код')
+  }
   if (supabaseConfigured) {
     if (!session.token) throw new Error('Нет связи с общей базой — обнови страницу и войди снова')
     const { error } = await supabase.rpc('rasp_revoke_starosta_code', {
@@ -2911,7 +3026,12 @@ export async function revokeStarostaCode(codeId) {
 
 export async function renameStarostaLabel(codeId, label) {
   const session = getSession()
-  if (!session || session.role !== 'admin') throw new Error('Только админ')
+  if (!session) throw new Error('Сначала войди')
+  const canRename =
+    session.role === 'admin' ||
+    session.role === 'curator' ||
+    session.role === 'starosta'
+  if (!canRename) throw new Error('Переименовывает староста группы, куратор или админ')
   const note = sanitizeText(label, 64)
   if (!note) throw new Error('Укажи имя человека')
   if (supabaseConfigured) {

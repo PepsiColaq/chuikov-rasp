@@ -9,7 +9,7 @@ import { ensureOverrideDraft, overrideIsActiveForList } from './schedule.js'
 import { flash, motionOk, showToast } from '../lib/ui-feedback.js'
 import { ATT_LABEL, AUDIT_FILTERS, AUDIT_TITLES } from '../lib/constants.js'
 import { el } from '../lib/security.js'
-import { ALL_GROUPS_ID, addStarostaCode, banStarostaCode, cleanupOldData, clearOverride, createGroup, deactivateGroup, deleteSessionBatch, fetchAuditLog, fetchSiteStats, findFreeRooms, getAppSettings, getDb, getGroup, getLessons, getSession, getSessionInfo, importSessionLessons, isSiteEnabled, listDayPairSlots, listGroups, listStarostaCodes, renameStarostaLabel, resetSemester, revokeStarostaCode, setAdminDisplayName, setAppSettings, setCodeCompareGroups, setCodeFreeRooms, setOverride, setSiteEnabled, setStarostaRoleTitle, unbanStarostaCode, undoAudit } from '../lib/store.js'
+import { ALL_GROUPS_ID, addStarostaCode, banStarostaCode, cleanupOldData, clearOverride, createGroup, deactivateGroup, deleteSessionBatch, fetchAuditLog, fetchSiteStats, findFreeRooms, getAppSettings, getDb, getGroup, getLessons, getSession, getSessionInfo, importSessionLessons, isSiteEnabled, listDayPairSlots, listGroups, listStarostaCodes, renameStarostaLabel, resetSemester, revokeStarostaCode, setAdminDisplayName, setAppSettings, setCodeCompareGroups, setCodeCompareSession, setCodeFreeRooms, setOverride, setSiteEnabled, setStarostaRoleTitle, unbanStarostaCode, undoAudit } from '../lib/store.js'
 import { DAY_NAMES } from '../data/seed.js'
 import { searchGroups } from '../lib/group-match.js'
 import { groupByDate, parseScheduleBook, resolveShift } from '../lib/schedule-import.js'
@@ -727,6 +727,22 @@ const scheduleImport = {
   last: null,
 }
 
+/**
+ * Достаёт id таблицы из любой ссылки Google Sheets.
+ * Понимает /edit, /pub, /export?format=xlsx, ?usp=sharing, #gid=… и голый id.
+ * Возвращает '' если это не похоже на таблицу.
+ */
+export function googleSheetId(raw) {
+  const s = String(raw || '').trim()
+  if (!s) return ''
+  // Голый id: 44 символа из букв, цифр, - и _.
+  if (/^[A-Za-z0-9_-]{20,}$/.test(s)) return s
+  const m = /\/spreadsheets\/(?:u\/\d+\/)?d\/(?:e\/)?([A-Za-z0-9_-]{20,})/.exec(s)
+  if (m) return m[1]
+  const q = /[?&]id=([A-Za-z0-9_-]{20,})/.exec(s)
+  return q ? q[1] : ''
+}
+
 export function renderScheduleImport() {
   const box = el('div', {})
   const settings = getAppSettings()
@@ -839,6 +855,76 @@ export function renderScheduleImport() {
   fileInput.addEventListener('change', () => {
     void loadFile(fileInput.files?.[0] || null)
   })
+
+  /*
+   * Импорт по ссылке на Google Таблицу.
+   *
+   * С телефона скачать xlsx неудобно, а ссылка есть всегда. Google отдаёт
+   * файл по /export?format=xlsx с Access-Control-Allow-Origin: *, поэтому
+   * браузер тянет его сам — без сервера и без скачивания на устройство.
+   * Дальше это обычный File, и разбор идёт тем же кодом, что и для файла.
+   */
+  const linkInput = el('input', {
+    type: 'url',
+    placeholder: 'https://docs.google.com/spreadsheets/d/…',
+    autocomplete: 'off',
+    inputmode: 'url',
+    className: 'import-link',
+  })
+  const linkBtn = el('button', {
+    type: 'button',
+    className: 'btn secondary',
+    text: 'Загрузить по ссылке',
+    onClick: async () => {
+      const id = googleSheetId(linkInput.value)
+      if (!id) {
+        flash('Не понял ссылку. Нужна ссылка на Google Таблицу.', true)
+        return
+      }
+      if (linkBtn.disabled) return
+      linkBtn.disabled = true
+      const oldText = linkBtn.textContent
+      linkBtn.textContent = 'Скачиваю…'
+      try {
+        const res = await fetch(
+          `https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`,
+        )
+        if (!res.ok) {
+          throw new Error(
+            res.status === 403 || res.status === 404
+              ? 'Таблица закрыта или удалена. Открой доступ «Всем, у кого есть ссылка» или загрузи файл.'
+              : `Google ответил ${res.status}`,
+          )
+        }
+        const blob = await res.blob()
+        if (!blob.size) throw new Error('Пришёл пустой файл — проверь ссылку')
+        const file = new File([blob], 'google-sheet.xlsx', {
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        })
+        await loadFile(file)
+        flash('Таблица загружена — проверь предпросмотр')
+      } catch (err) {
+        scheduleImport.error =
+          err?.message || 'Не удалось загрузить таблицу по ссылке'
+        paint()
+        flash(scheduleImport.error, true)
+      } finally {
+        linkBtn.disabled = false
+        linkBtn.textContent = oldText
+      }
+    },
+  })
+  const linkRow = el(
+    'form',
+    {
+      className: 'import-link-row',
+      onSubmit: (e) => {
+        e.preventDefault()
+        linkBtn.click()
+      },
+    },
+    [linkInput, linkBtn],
+  )
 
   // --- Настройки импорта
   const modeSelect = el('select', {})
@@ -969,6 +1055,11 @@ export function renderScheduleImport() {
       className: 'muted',
       style: 'margin:0 0 10px;font-size:12.5px',
       text: 'Подойдёт файл из деканата: строки «Группа 0903-ПД5», даты и пары по 5 строк. Разбор идёт на телефоне, ключи ИИ не нужны. Группы, которых нет на сайте, пропускаются — они не создаются автоматически.',
+    }),
+    linkRow,
+    el('p', {
+      className: 'import-or',
+      text: 'или файл с телефона',
     }),
     fileInput,
     el('div', { className: 'field', style: 'margin-top:10px' }, [
@@ -1237,6 +1328,89 @@ export function renderAdminPanel() {
     paintCmp()
   } else {
     box.append(wrapAdminAcc('compareAccess', 'Доступ к сравнению групп', null))
+  }
+
+  // —— Кому выдать сравнение сессий (кнопка идёт сразу под сравнением групп)
+  const sessionHasData = getDb()?.sessionLessons?.length > 0
+  if (isAdminSectionOpen('sessionAccess')) {
+    const sesBody = el('div', { className: 'admin-people-tools' })
+    const sesSearch = el('input', {
+      type: 'search',
+      placeholder: 'Поиск по имени…',
+      value: state.sessionAccessQuery || '',
+      autocomplete: 'off',
+    })
+    const sesList = el('div', { className: 'admin-people-list' })
+    const paintSes = async () => {
+      state.sessionAccessQuery = sesSearch.value || ''
+      try {
+        const q = normalizePeopleQuery(state.sessionAccessQuery)
+        const rows = (await listStarostaCodes()).filter((r) => !r.banned)
+        const filtered = q
+          ? rows.filter((r) => normalizePeopleQuery(r.label).includes(q))
+          : rows
+        const nodes = []
+        if (!filtered.length) {
+          nodes.push(
+            el('p', {
+              className: 'muted',
+              text: q ? 'Никого не нашли по этому имени.' : 'Пока нет выданных кодов.',
+            }),
+          )
+        } else {
+          for (const row of filtered) {
+            const on = !!row.canCompareSession
+            nodes.push(
+              el('div', { className: `admin-people-card${on ? ' is-on' : ''}` }, [
+                el('div', { className: 'admin-people-meta' }, [
+                  el('strong', { text: (row.label || '').trim() || 'без имени' }),
+                  el('span', {
+                    className: 'muted',
+                    text: `${row.groupName || ''}${row.roleTitle ? ` · ${row.roleTitle}` : ''}`,
+                  }),
+                ]),
+                el('button', {
+                  type: 'button',
+                  className: on ? 'btn secondary' : 'btn',
+                  text: on ? 'Забрать' : 'Выдать',
+                  onClick: async () => {
+                    try {
+                      await setCodeCompareSession(row.id, !on)
+                      flash(on ? 'Сравнение сессий забрано' : 'Сравнение сессий выдано')
+                      paintSes()
+                    } catch (err) {
+                      flash(err.message, true)
+                    }
+                  },
+                }),
+              ]),
+            )
+          }
+        }
+        swapKeepScroll(sesList, nodes)
+      } catch (err) {
+        swapKeepScroll(sesList, [el('p', { className: 'muted', text: err.message })])
+      }
+    }
+    sesSearch.addEventListener('input', () => {
+      state.sessionAccessQuery = sesSearch.value || ''
+      paintSes()
+    })
+    sesBody.append(
+      el('p', {
+        className: 'muted',
+        style: 'margin:0 0 10px;font-size:13px',
+        text: sessionHasData
+          ? 'У выбранного человека в профиле появится «Сравнить сессию». Права на группы и аудитории выдаются отдельно.'
+          : 'Расписание сессии ещё не загружено — сначала импортируй его ниже, иначе сравнивать нечего.',
+      }),
+      el('div', { className: 'field' }, [el('label', { text: 'Поиск' }), sesSearch]),
+      sesList,
+    )
+    box.append(wrapAdminAcc('sessionAccess', 'Доступ к сравнению сессий', [sesBody]))
+    paintSes()
+  } else {
+    box.append(wrapAdminAcc('sessionAccess', 'Доступ к сравнению сессий', null))
   }
 
   // —— Баны

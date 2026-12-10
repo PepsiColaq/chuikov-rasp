@@ -104,6 +104,38 @@ export async function setStudentCode(studentId, code) {
   })
 }
 
+/**
+ * Убрать студента из группы. Это мягкое удаление: строка остаётся в базе
+ * с active = false, оценки и отметки не теряются. Вернуть — restoreStudent.
+ */
+export async function deleteStudent(studentId) {
+  const session = getSession()
+  return rpc('rasp_delete_student', {
+    p_token: session.token,
+    p_student_id: studentId,
+  })
+}
+
+/** Вернуть удалённого студента обратно в группу. */
+export async function restoreStudent(studentId) {
+  const session = getSession()
+  return rpc('rasp_set_student_active', {
+    p_token: session.token,
+    p_student_id: studentId,
+    p_active: true,
+  })
+}
+
+/** Кого убрали из группы — чтобы можно было вернуть. */
+export async function listArchivedStudents(groupId) {
+  const session = getSession()
+  const rows = await rpc('rasp_list_students_archive', {
+    p_token: session.token,
+    p_group_id: groupId,
+  })
+  return Array.isArray(rows) ? rows : []
+}
+
 export async function setOwnStudentCode(code) {
   const session = getSession()
   return rpc('rasp_student_set_own_code', {
