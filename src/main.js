@@ -86,6 +86,8 @@ import {
   setAppSettings,
   importSessionLessons,
   deleteSessionBatch,
+  refreshSessionLessons,
+  refreshSessionLessonsIfChanged,
 } from './lib/store.js'
 import {
   canGradeGroup,
@@ -689,7 +691,7 @@ async function boot() {
       pendingRedraw = true
       return
     }
-    redrawAfterData(['hw', 'schedule', 'overrides'])
+    redrawAfterData(['home', 'hw', 'schedule', 'overrides', 'teachers'])
   })
 
   trackVisit(state.groupId || null)
@@ -876,12 +878,13 @@ if (PULL_TO_REFRESH && typeof window !== 'undefined' && 'ontouchstart' in window
     try {
       if (supabaseConfigured) {
         await refreshMutable().catch(() => {})
+        await refreshSessionLessons().catch(() => {})
         scheduleSync('ptr')
       }
       await delay(450)
     } finally {
       ptr.refreshing = false
-      redrawAfterData(['hw', 'schedule', 'overrides'])
+      redrawAfterData(['home', 'hw', 'schedule', 'overrides', 'teachers'])
       ptrReset()
       showToast('Обновлено')
     }
@@ -963,6 +966,7 @@ function mutableSignature() {
     hw: (d.homework || []).map((h) => [h.id, h.text, h.dueDate, h.attachments?.length || 0]),
     ovr: (d.overrides || []).map((o) => [o.id, o.date, o.type]),
     news: (d.news || []).map((n) => [n.id, n.title]),
+    sess: (d.sessionLessons || []).map((r) => [r.id, r.date, r.start, r.end, r.subject, r.teacher, r.room, r.kind]),
   })
 }
 
@@ -1019,6 +1023,7 @@ async function syncFromCloud(reason = '') {
       return
     }
     await refreshMutable()
+    await refreshSessionLessonsIfChanged().catch(() => {})
     await refreshNews(state.groupId || null).catch(() => {})
     const next = mutableSignature()
     const changed = next !== lastSig
@@ -1030,7 +1035,7 @@ async function syncFromCloud(reason = '') {
       } else {
         pendingRedraw = false
         // Мягко: не сносим кэш Преп/Замены/Ещё полным render()
-        redrawAfterData(['hw', 'schedule', 'overrides'])
+        redrawAfterData(['home', 'hw', 'schedule', 'overrides', 'teachers'])
       }
     } else if (changed) {
       pendingRedraw = true
@@ -1058,7 +1063,7 @@ function tryFlushPendingRedraw() {
   if (pendingRedraw && canSafeRedraw()) {
     pendingRedraw = false
     state.cascade = false
-    redrawAfterData(['hw', 'schedule', 'overrides'])
+    redrawAfterData(['home', 'hw', 'schedule', 'overrides', 'teachers'])
   }
 }
 
@@ -1137,7 +1142,7 @@ if ('serviceWorker' in navigator) {
     location.reload()
   })
   navigator.serviceWorker
-    .register(`${base}sw.js?v=179`, { scope: base })
+    .register(`${base}sw.js?v=180`, { scope: base })
     .then((reg) => {
       reg.update().catch(() => {})
       // Сбросить флаг после успешной загрузки нового билда

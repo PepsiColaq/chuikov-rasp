@@ -72,8 +72,12 @@ function cleanRoom(raw) {
   const s = String(raw || '').trim()
   if (!s) return ''
   const m = /^(?:ауд\.?|каб\.?|аудитория)\s*(.+)$/i.exec(s)
-  if (m) return m[1].trim()
-  return s.replace(/\s+/g, ' ')
+  let out = m ? m[1].trim() : s.replace(/\s+/g, ' ')
+  // В таблицах встречаются «218A»/«220A» (латинская A) и «220а» (строчная):
+  // приводим все такие кабинеты к «218А»/«220А», чтобы в базе не было дублей.
+  out = out.replace(/a/g, 'а').replace(/A/g, 'А')
+  out = out.replace(/(\d)\s*а$/i, '$1А')
+  return out
 }
 
 function parseDate(raw) {
@@ -429,6 +433,28 @@ export function resolveShift(report, { mode = 'asFile', startIso = '', shiftDays
     return daysBetween(first, startIso)
   }
   return 0
+}
+
+const FULL_FIO_RE = /^[А-ЯЁ][а-яё\-]+(?:\s+[А-ЯЁ][а-яё\-]+){2}$/
+
+/**
+ * Полные ФИО преподавателей из листа-справочника (обычно «Лист2»):
+ * строки вида «Батурин Евгений Валерьевич». Нужны для поиска по имени
+ * и отчеству — в расписании хранятся только сокращения «Батурин Е.В.».
+ */
+export function parseTeacherFullNames(rows) {
+  const out = new Set()
+  for (const line of rows || []) {
+    for (const cell of line || []) {
+      const s = String(cell || '')
+        .replace(/\u00a0/g, ' ')
+        .replace(/\s+/g, ' ')
+        .replace(/^[\s,]+|[\s,]+$/g, '')
+        .trim()
+      if (FULL_FIO_RE.test(s)) out.add(s)
+    }
+  }
+  return [...out]
 }
 
 /** Сгруппировать пары по датам — для превью «день → сколько пар». */

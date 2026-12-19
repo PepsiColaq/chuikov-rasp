@@ -14,6 +14,7 @@ import {
   SCHEDULE_LESSONS,
   facultyFromName,
 } from '../data/seed.js'
+import TEACHERS_FULL from '../data/teachers-full.json'
 import {
   supabase,
   supabaseConfigured,
@@ -1063,6 +1064,42 @@ export async function refreshSessionLessons() {
   return db.sessionLessons.length
 }
 
+let sessionCloudStamp = null
+
+/**
+ * Дешёвый опрос: 1 строка + count. Полную выгрузку сессии (600+ строк) делаем
+ * только когда на сервере что-то реально поменялось (новый импорт/откат).
+ */
+export async function refreshSessionLessonsIfChanged() {
+  if (!supabaseConfigured || !supabase || !db) return false
+  try {
+    const { data, count, error } = await supabase
+      .from('session_lessons')
+      .select('created_at', { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .limit(1)
+    if (error) return false
+    const stamp = `${count ?? ''}|${data?.[0]?.created_at || ''}`
+    if (sessionCloudStamp === stamp) return false
+    sessionCloudStamp = stamp
+    const sig = () =>
+      JSON.stringify((db.sessionLessons || []).map((r) => [r.id, r.date, r.start, r.end, r.subject, r.teacher, r.room, r.kind]))
+    const before = sig()
+    await refreshSessionLessons()
+    return sig() !== before
+  } catch {
+    return false
+  }
+}
+
+function cleanTeacherName(raw) {
+  return String(raw || '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s,]+|[\s,]+$/g, '')
+    .trim()
+}
+
 function normalizeTeacherKey(s) {
   return String(s || '')
     .toLowerCase()
@@ -1072,35 +1109,146 @@ function normalizeTeacherKey(s) {
     .trim()
 }
 
-/** Уникальные ФИО преподавателей из расписания всех групп */
-export function listTeachers() {
-  if (!db?.lessons) return []
+/**
+ * Ключ преподавателя «фамилия + инициалы»: «Батурин Е.В.» и
+ * «Батурин Евгений Валерьевич» дают один и тот же ключ «батурин ев».
+ */
+function teacherCanonKey(raw) {
+  const parts = normalizeTeacherKey(raw).split(' ').filter(Boolean)
+  if (!parts.length) return ''
+  const surname = parts[0]
+  const initials = parts
+    .slice(1, 3)
+    .map((p) => p[0] || '')
+    .join('')
+  return initials ? `${surname} ${initials}` : surname
+}
+
+/** Опечатки, которые встречаются в файлах расписания. */
+const TEACHER_KEY_FIX = {
+  'басхакова св': 'баскакова св',
+  'мишенева оо': 'мишенева оа',
+  'тимченкова ап': 'тимченкова сп',
+}
+
+function teacherKey(raw) {
+  const k = teacherCanonKey(raw)
+  return TEACHER_KEY_FIX[k] || k
+}
+
+const FULL_TEACHER_LIST = Array.isArray(TEACHERS_FULL)
+  ? TEACHERS_FULL.map((x) => cleanTeacherName(x)).filter(Boolean)
+  : []
+const TEACHERS_FULL_STORAGE_KEY = 'rasp_teachers_full_v1'
+
+let fullTeachersMap = null
+
+function buildFullTeachersMap(extraNames) {
   const map = new Map()
-  for (const l of db.lessons) {
-    const name = String(l.teacher || '').trim()
-    if (!name) continue
-    const key = normalizeTeacherKey(name)
-    if (!map.has(key)) map.set(key, name)
+  for (const name of [...FULL_TEACHER_LIST, ...(extraNames || [])]) {
+    const k = teacherKey(name)
+    if (k && !map.has(k)) map.set(k, name)
   }
-  return [...map.values()].sort((a, b) => a.localeCompare(b, 'ru', { sensitivity: 'base' }))
+  return map
+}
+
+function readStoredFullTeachers() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TEACHERS_FULL_STORAGE_KEY) || 'null')
+    if (Array.isArray(raw)) return raw.map((x) => cleanTeacherName(x)).filter(Boolean)
+  } catch {
+    /* ignore */
+  }
+  return []
+}
+
+function getFullTeachersMap() {
+  if (fullTeachersMap) return fullTeachersMap
+  fullTeachersMap = buildFullTeachersMap(readStoredFullTeachers())
+  return fullTeachersMap
+}
+
+/** Обновить список полных ФИО (например, со второго листа таблицы сессии). */
+export function setFullTeacherNames(names) {
+  const list = (Array.isArray(names) ? names : [])
+    .map((x) => cleanTeacherName(x))
+    .filter(Boolean)
+  if (!list.length) return
+  const stored = readStoredFullTeachers()
+  const seen = new Set()
+  const merged = []
+  // Новые имена идут первыми: если в свежем файле ФИО поправили — возьмётся новое.
+  for (const name of [...list, ...stored]) {
+    const k = teacherKey(name)
+    if (!k || seen.has(k)) continue
+    seen.add(k)
+    merged.push(name)
+  }
+  try {
+    localStorage.setItem(TEACHERS_FULL_STORAGE_KEY, JSON.stringify(merged))
+  } catch {
+    /* ignore */
+  }
+  fullTeachersMap = buildFullTeachersMap(merged)
+}
+
+/** Полное ФИО преподавателя, если оно известно; иначе — как в расписании. */
+export function teacherFullName(raw) {
+  const clean = cleanTeacherName(raw)
+  const k = teacherKey(clean)
+  if (!k) return clean
+  return getFullTeachersMap().get(k) || clean
+}
+
+function teacherForms(name) {
+  const out = new Set()
+  const clean = cleanTeacherName(name)
+  if (clean) out.add(clean)
+  const full = teacherFullName(clean)
+  if (full) out.add(full)
+  return [...out]
 }
 
 function teacherMatchesQuery(teacher, query) {
-  const t = normalizeTeacherKey(teacher)
   const q = normalizeTeacherKey(query)
-  if (!q || !t) return false
-  if (t === q) return true
-  if (t.includes(q)) return true
-  const last = t.split(' ')[0] || ''
+  if (!q) return false
   const qParts = q.split(' ').filter(Boolean)
-  const qLast = qParts[0] || ''
-  // Выбрано полное ФИО («батурин е в») — только эта фамилия
-  if (qParts.length > 1) return last === qLast
-  // Частичный ввод: «бат» → Батурин / Батриев; «батурин» → только Батурин
-  return last.startsWith(q)
+  if (!qParts.length) return false
+  for (const form of teacherForms(teacher)) {
+    const t = normalizeTeacherKey(form)
+    if (!t) continue
+    if (t === q || t.includes(q)) return true
+    const tParts = t.split(' ').filter(Boolean)
+    // Каждое слово запроса — начало какого-то слова ФИО (фамилия, имя, отчество).
+    if (qParts.every((qp) => tParts.some((tp) => tp.startsWith(qp)))) return true
+    // Ввод без пробела: «батуринев» / «евгв» — сравниваем склейку.
+    if (tParts.join('').includes(qParts.join(''))) return true
+  }
+  return false
 }
 
-/** Подсказки ФИО по вводу */
+function teacherKeysInDb() {
+  const keys = new Map()
+  const add = (raw) => {
+    const clean = cleanTeacherName(raw)
+    if (!clean) return
+    const k = teacherKey(clean)
+    if (k && !keys.has(k)) keys.set(k, teacherFullName(clean))
+  }
+  for (const l of db?.lessons || []) add(l.teacher)
+  for (const l of db?.sessionLessons || []) add(l.teacher)
+  return keys
+}
+
+/** Уникальные преподаватели из расписания всех групп (полные ФИО, если известны). */
+export function listTeachers() {
+  if (!db?.lessons && !db?.sessionLessons) return []
+  return [...teacherKeysInDb().values()].sort((a, b) =>
+    a.localeCompare(b, 'ru', { sensitivity: 'base' }),
+  )
+}
+
+/** Подсказки ФИО по вводу (по фамилии, имени или отчеству) */
 export function suggestTeachers(query, limit = 10) {
   const q = normalizeTeacherKey(query)
   if (!q) return []
@@ -1110,44 +1258,38 @@ export function suggestTeachers(query, limit = 10) {
 }
 
 /**
- * Пары преподавателя на дату по всем группам (с учётом замен).
+ * Пары преподавателя на дату по всем группам (с учётом замен и сессии).
  * @returns {{ dayNum: number, slots: object[] }}
  */
 export function findTeacherSlots(query, dateStr) {
   const q = normalizeTeacherKey(query)
-  if (!db?.lessons || q.length < 1 || !dateStr) return { dayNum: 0, slots: [] }
+  if ((!db?.lessons && !db?.sessionLessons) || q.length < 1 || !dateStr) {
+    return { dayNum: 0, slots: [] }
+  }
 
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr).slice(0, 10))
   if (!m) return { dayNum: 0, slots: [] }
+  const iso = `${m[1]}-${m[2]}-${m[3]}`
   const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0)
   const js = dt.getDay()
   const dayNum = js === 0 ? 7 : js
 
-  // Если ввод совпадает с полным ФИО из базы — ищем только его
-  const exactTeacher = listTeachers().find((name) => normalizeTeacherKey(name) === q)
-  const qLast = q.split(' ').filter(Boolean)[0] || ''
-
   const groupsById = new Map((db.groups || []).map((g) => [g.id, g]))
   const slots = []
 
-  for (const lesson of db.lessons) {
+  // Обычный семестр — по дню недели.
+  for (const lesson of db.lessons || []) {
     if (Number(lesson.day) !== dayNum) continue
-    const teacher = String(lesson.teacher || '').trim()
+    const teacher = cleanTeacherName(lesson.teacher)
     if (!teacher) continue
-    if (exactTeacher) {
-      if (normalizeTeacherKey(teacher) !== q) continue
-    } else if (q.split(' ').filter(Boolean).length > 1) {
-      // «батурин е» и т.п. — по фамилии
-      if (normalizeTeacherKey(teacher).split(' ')[0] !== qLast) continue
-    } else if (!teacherMatchesQuery(teacher, q)) {
-      continue
-    }
-    const ovList = getOverridesForDate(lesson.groupId, dateStr)
+    if (!teacherMatchesQuery(teacher, q)) continue
+    const ovList = getOverridesForDate(lesson.groupId, iso)
     const ov = ovList.find((o) => o.lessonId === lesson.id)
     const view = resolveLesson(lesson, ov)
     const group = groupsById.get(lesson.groupId)
     slots.push({
-      teacher,
+      teacher: teacherFullName(teacher),
+      shortTeacher: teacher,
       start: lesson.start,
       end: lesson.end,
       subject: view.effectiveSubject,
@@ -1158,6 +1300,36 @@ export function findTeacherSlots(query, dateStr) {
       subjectChanged: view.overrideType === 'subject' || view.overrideType === 'subject_and_room',
       note: ov?.note || view.note || '',
       remote: !!lesson.remote && !view.effectiveRoom,
+      session: false,
+    })
+  }
+
+  // Сессия — по конкретной дате.
+  for (const row of db.sessionLessons || []) {
+    if (row.date !== iso) continue
+    const teacher = cleanTeacherName(row.teacher)
+    if (!teacher) continue
+    if (!teacherMatchesQuery(teacher, q)) continue
+    const ovList = getOverridesForDate(row.groupId, iso)
+    const ov = ovList.find((o) => o.lessonId === row.id)
+    const lesson = sessionToLesson(row, dayNum)
+    const view = resolveLesson(lesson, ov)
+    const group = groupsById.get(row.groupId)
+    slots.push({
+      teacher: teacherFullName(teacher),
+      shortTeacher: teacher,
+      start: row.start,
+      end: row.end || row.start,
+      subject: view.effectiveSubject,
+      room: view.effectiveRoom || (row.remote ? 'дистанционно' : ''),
+      groupName: group?.name || '',
+      cancelled: !!view.cancelled,
+      overrideType: view.overrideType,
+      subjectChanged: view.overrideType === 'subject' || view.overrideType === 'subject_and_room',
+      note: ov?.note || view.note || '',
+      remote: !!row.remote && !view.effectiveRoom,
+      session: true,
+      kind: row.kind || '',
     })
   }
 
@@ -1178,14 +1350,20 @@ export function findTeacherUpcoming(query, fromDate, horizonDays = 14) {
   if (!m) return []
   const base = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0)
   const out = []
-  for (let i = 0; i < horizonDays; i++) {
-    const d = new Date(base)
-    d.setDate(base.getDate() + i)
-    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-    const { dayNum, slots } = findTeacherSlots(q, iso)
-    if (!slots.length) continue
-    out.push({ date: iso, dayNum, slots })
+  const scan = (days) => {
+    for (let i = 0; i < days; i++) {
+      const d = new Date(base)
+      d.setDate(base.getDate() + i)
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      if (out.some((x) => x.date === iso)) continue
+      const { dayNum, slots } = findTeacherSlots(q, iso)
+      if (!slots.length) continue
+      out.push({ date: iso, dayNum, slots })
+    }
   }
+  scan(Math.max(1, Number(horizonDays) || 14))
+  // В каникулы между волнами сессии 14 дней могут не захватить пары — досматриваем до 45 дней.
+  if (!out.length) scan(45)
   return out
 }
 
@@ -1193,6 +1371,8 @@ function normalizeRoomKey(room) {
   return String(room || '')
     .toLowerCase()
     .replace(/ё/g, 'е')
+    // Латинские A/а в файлах: «218A» и «218А» — один и тот же кабинет.
+    .replace(/a/g, 'а')
     .replace(/\s+/g, ' ')
     .trim()
 }
@@ -1207,35 +1387,49 @@ function isUsableRoom(room, remote) {
   return true
 }
 
-/** Все аудитории из расписания (уникальные). */
+/** Все аудитории из расписания — семестр + сессия (уникальные). */
 export function listScheduleRooms() {
-  if (!db?.lessons) return []
+  if (!db?.lessons && !db?.sessionLessons) return []
   const map = new Map()
-  for (const l of db.lessons) {
-    if (!isUsableRoom(l.room, l.remote)) continue
+  const add = (l) => {
+    if (!isUsableRoom(l.room, l.remote)) return
     const r = String(l.room).trim()
     const key = normalizeRoomKey(r)
-    if (!map.has(key)) map.set(key, r)
+    const prev = map.get(key)
+    // Если встретили «218А» (кириллица) — она красивее латинской «218A».
+    if (!prev || (/[A-Za-z]/.test(prev) && !/[A-Za-z]/.test(r))) map.set(key, r)
   }
-  return [...map.values()].sort((a, b) => a.localeCompare(b, 'ru', { numeric: true }))
+  for (const l of db.lessons || []) add(l)
+  for (const l of db.sessionLessons || []) add(l)
+  return [...map.values()].sort((a, b) =>
+    a.localeCompare(b, 'ru', { numeric: true }),
+  )
 }
 
-/** Уникальные слоты пар на дату (по start–end из расписания этого дня недели). */
+/** Уникальные слоты пар на дату (семестр по дню недели + сессия на эту дату). */
 export function listDayPairSlots(dateStr) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || '').slice(0, 10))
-  if (!m || !db?.lessons) return []
+  if (!m || (!db?.lessons && !db?.sessionLessons)) return []
+  const iso = `${m[1]}-${m[2]}-${m[3]}`
   const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0)
   const js = dt.getDay()
   const dayNum = js === 0 ? 7 : js
   if (dayNum === 7) return []
   const map = new Map()
-  for (const l of db.lessons) {
-    if (Number(l.day) !== dayNum) continue
+  const add = (l) => {
     const start = String(l.start || '').trim()
     const end = String(l.end || '').trim()
-    if (!start || !end) continue
+    if (!start || !end) return
     const key = `${start}|${end}`
     if (!map.has(key)) map.set(key, { start, end, key })
+  }
+  for (const l of db.lessons || []) {
+    if (Number(l.day) !== dayNum) continue
+    add(l)
+  }
+  for (const r of db.sessionLessons || []) {
+    if (r.date !== iso) continue
+    add(r)
   }
   return [...map.values()].sort((a, b) => a.start.localeCompare(b.start))
 }
@@ -1253,48 +1447,70 @@ export function suggestRooms(query, limit = 12) {
 }
 
 /**
- * Кто в какой аудитории на дату (с учётом замен).
+ * Кто в какой аудитории на дату (с учётом замен и сессии).
  * Возвращает все пары этого дня, отфильтрованные по номеру кабинета.
  * @returns {{ dayNum: number, slots: object[] }}
  */
 export function findRoomSlots(query, dateStr) {
   const q = normalizeRoomKey(query)
-  if (!db?.lessons || !q || !dateStr) return { dayNum: 0, slots: [] }
+  if ((!db?.lessons && !db?.sessionLessons) || !q || !dateStr) {
+    return { dayNum: 0, slots: [] }
+  }
 
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr).slice(0, 10))
   if (!m) return { dayNum: 0, slots: [] }
+  const iso = `${m[1]}-${m[2]}-${m[3]}`
   const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0)
   const js = dt.getDay()
   const dayNum = js === 0 ? 7 : js
-  if (dayNum === 7) return { dayNum, slots: [] }
 
   const groupsById = new Map((db.groups || []).map((g) => [g.id, g]))
   const slots = []
 
-  for (const lesson of db.lessons) {
-    if (Number(lesson.day) !== dayNum) continue
-    const ovList = getOverridesForDate(lesson.groupId, dateStr)
-    const ov = ovList.find((o) => o.lessonId === lesson.id)
-    const view = resolveLesson(lesson, ov)
+  const push = (lesson, view, teacherRaw, extra = {}) => {
     const room = String(view.effectiveRoom || '').trim()
-    if (!isUsableRoom(room, lesson.remote && !room)) continue
+    if (!isUsableRoom(room, lesson.remote && !room)) return
     const key = normalizeRoomKey(room)
     // точное совпадение номера или вхождение («210» найдёт «210а»)
-    if (key !== q && !key.includes(q)) continue
+    if (key !== q && !key.includes(q)) return
     const group = groupsById.get(lesson.groupId)
     slots.push({
       room,
       start: lesson.start,
       end: lesson.end,
       subject: view.effectiveSubject,
-      teacher: String(lesson.teacher || '').trim(),
+      teacher: teacherFullName(teacherRaw),
+      shortTeacher: cleanTeacherName(teacherRaw),
       groupName: group?.name || '',
       groupId: lesson.groupId,
       cancelled: !!view.cancelled,
       overrideType: view.overrideType,
       subjectChanged: view.overrideType === 'subject' || view.overrideType === 'subject_and_room',
-      note: ov?.note || view.note || '',
+      note: view.note || '',
       remote: !!lesson.remote && !room,
+      ...extra,
+    })
+  }
+
+  if (dayNum !== 7) {
+    for (const lesson of db.lessons || []) {
+      if (Number(lesson.day) !== dayNum) continue
+      const ovList = getOverridesForDate(lesson.groupId, iso)
+      const ov = ovList.find((o) => o.lessonId === lesson.id)
+      const view = resolveLesson(lesson, ov)
+      push(lesson, { ...view, note: ov?.note || view.note || '' }, lesson.teacher, { session: false })
+    }
+  }
+
+  for (const row of db.sessionLessons || []) {
+    if (row.date !== iso) continue
+    const ovList = getOverridesForDate(row.groupId, iso)
+    const ov = ovList.find((o) => o.lessonId === row.id)
+    const lesson = sessionToLesson(row, dayNum)
+    const view = resolveLesson(lesson, ov)
+    push(lesson, { ...view, note: ov?.note || view.note || '' }, row.teacher, {
+      session: true,
+      kind: row.kind || '',
     })
   }
 
@@ -1312,9 +1528,10 @@ export function findRoomSlots(query, dateStr) {
  */
 export function findFreeRooms(dateStr, start, end) {
   const empty = { dayNum: 0, free: [], busy: [] }
-  if (!db?.lessons || !dateStr || !start || !end) return empty
+  if ((!db?.lessons && !db?.sessionLessons) || !dateStr || !start || !end) return empty
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr).slice(0, 10))
   if (!m) return empty
+  const iso = `${m[1]}-${m[2]}-${m[3]}`
   const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0)
   const js = dt.getDay()
   const dayNum = js === 0 ? 7 : js
@@ -1324,15 +1541,11 @@ export function findFreeRooms(dateStr, start, end) {
   const groupsById = new Map((db.groups || []).map((g) => [g.id, g]))
   const busyMap = new Map()
 
-  for (const lesson of db.lessons) {
-    if (Number(lesson.day) !== dayNum) continue
-    if (String(lesson.start) !== String(start) || String(lesson.end) !== String(end)) continue
-    const ovList = getOverridesForDate(lesson.groupId, dateStr)
-    const ov = ovList.find((o) => o.lessonId === lesson.id)
-    const view = resolveLesson(lesson, ov)
-    if (view.cancelled) continue
+  const take = (lesson, view, teacherRaw) => {
+    if (view.cancelled) return
+    if (String(lesson.start) !== String(start) || String(lesson.end) !== String(end)) return
     const room = String(view.effectiveRoom || '').trim()
-    if (!isUsableRoom(room, lesson.remote && !room)) continue
+    if (!isUsableRoom(room, lesson.remote && !room)) return
     const key = normalizeRoomKey(room)
     const group = groupsById.get(lesson.groupId)
     const row = {
@@ -1340,11 +1553,27 @@ export function findFreeRooms(dateStr, start, end) {
       start: lesson.start,
       end: lesson.end,
       subject: view.effectiveSubject,
-      teacher: String(lesson.teacher || '').trim(),
+      teacher: teacherFullName(teacherRaw),
       groupName: group?.name || '',
     }
     if (!busyMap.has(key)) busyMap.set(key, { room, lessons: [] })
     busyMap.get(key).lessons.push(row)
+  }
+
+  for (const lesson of db.lessons || []) {
+    if (Number(lesson.day) !== dayNum) continue
+    const ovList = getOverridesForDate(lesson.groupId, iso)
+    const ov = ovList.find((o) => o.lessonId === lesson.id)
+    const view = resolveLesson(lesson, ov)
+    take(lesson, view, lesson.teacher)
+  }
+  for (const row of db.sessionLessons || []) {
+    if (row.date !== iso) continue
+    const ovList = getOverridesForDate(row.groupId, iso)
+    const ov = ovList.find((o) => o.lessonId === row.id)
+    const lesson = sessionToLesson(row, dayNum)
+    const view = resolveLesson(lesson, ov)
+    take(lesson, view, row.teacher)
   }
 
   const busy = [...busyMap.values()].sort((a, b) =>

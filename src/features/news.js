@@ -9,13 +9,15 @@ import { state } from '../lib/app-state.js'
 import { hapticTap, motionOk, showToast } from '../lib/ui-feedback.js'
 import { getScheduleNowStatus, isFormationSkipHw } from '../screens/schedule.js'
 import { el } from '../lib/security.js'
-import { addNews, deleteNews, getAppSettings, getGroup, getHomework, getNews, getSemesterLabel, getSession, lessonsForDate, listGroups, moveNews, updateNews, uploadHomeworkFiles } from '../lib/store.js'
+import { addNews, deleteNews, getAppSettings, getGroup, getHomework, getNews, getOverridesForDate, getSemesterLabel, getSession, lessonsForDate, listGroups, moveNews, resolveLesson, updateNews, uploadHomeworkFiles } from '../lib/store.js'
 import { hub } from '../app/hub.js'
 
 // Эти функции живут в main.js — зовём их через мост, а не импортом (иначе цикл).
 const canEdit = (...args) => hub.canEdit(...args)
 const gotoTab = (...args) => hub.gotoTab(...args)
+const hhmmToMinutes = (...args) => hub.hhmmToMinutes(...args)
 const humanMins = (...args) => hub.humanMins(...args)
+const nowMinutesOfDay = (...args) => hub.nowMinutesOfDay(...args)
 const openGroupPicker = (...args) => hub.openGroupPicker(...args)
 const openMoreScreen = (...args) => hub.openMoreScreen(...args)
 const openProgramScreen = (...args) => hub.openProgramScreen(...args)
@@ -980,6 +982,8 @@ export function startHeroAutoSlide(sectionEl, { count, getIndex, setIndex }) {
     heroAutoObserver = null
   }
   if (!(count > 1)) return
+  // Человек уже листал или трогал ленту — сами больше не крутим до перезагрузки.
+  if (state.newsAutoStop) return
 
   let held = 0
   let paused = false
@@ -993,6 +997,22 @@ export function startHeroAutoSlide(sectionEl, { count, getIndex, setIndex }) {
     setIndex((i + 1) % count)
   }
   heroAutoTimer = setInterval(tick, PERIOD)
+
+  // Любое касание, свайп или прокрутка колесом — пользователь сам управляет
+  // лентой: автолистание выключаем совсем, чтобы не выдёргивало слайд.
+  const stop = () => {
+    state.newsAutoStop = true
+    if (heroAutoTimer) {
+      clearInterval(heroAutoTimer)
+      heroAutoTimer = null
+    }
+    sectionEl.removeEventListener('pointerdown', stop, true)
+    sectionEl.removeEventListener('wheel', stop, true)
+    sectionEl.removeEventListener('touchstart', stop, true)
+  }
+  sectionEl.addEventListener('pointerdown', stop, { capture: true, passive: true })
+  sectionEl.addEventListener('wheel', stop, { capture: true, passive: true })
+  sectionEl.addEventListener('touchstart', stop, { capture: true, passive: true })
 
   // Пауза на время касания — иначе автолистание выдёргивает слайд из-под пальца.
   const hold = () => {
@@ -1548,8 +1568,10 @@ export function renderHome() {
   wrap.append(renderHomeNow(status, group))
 
   // —— ДЗ на сегодня
+  // Прошедшие пары убираем: если пара уже закончилась (или отменена),
+  // «Сдать сегодня» с ней только путает.
   const hwToday = getHomework(group.id).filter(
-    (h) => !isFormationSkipHw(h) && h.dueDate === today,
+    (h) => !isFormationSkipHw(h) && h.dueDate === today && !hwLessonPassed(h, todayLessons, today, group.id),
   )
   if (hwToday.length) {
     wrap.append(
@@ -1558,14 +1580,62 @@ export function renderHome() {
           el('h3', { text: 'Сдать сегодня' }),
           el('span', { className: 'muted', text: String(hwToday.length) }),
         ]),
-        ...hwToday.slice(0, 4).map((h) =>
-          el('div', { className: 'home-hw-row' }, [
+        ...hwToday.slice(0, 4).map((h) => {
+          const slot = hwLessonSlot(h, todayLessons, today, group.id)
+          return el('div', { className: 'home-hw-row' }, [
             el('strong', { text: h.subject || 'Предмет' }),
-            h.text ? el('span', { className: 'muted', text: shortSubjectLabel(h.text, 70) }) : null,
-          ]),
-        ),
+            slot
+              ? el('span', {
+                  className: 'muted',
+                  text: `${slot.start}–${slot.end}${h.text ? ` · ${shortSubjectLabel(h.text, 70)}` : ''}`,
+                })
+              : h.text
+                ? el('span', { className: 'muted', text: shortSubjectLabel(h.text, 70) })
+                : null,
+          ])
+        }),
       ]),
     )
+  }
+
+  /** Пара на сегодня для ДЗ: по lessonId, иначе — по предмету (у сессионных lessonId = null). */
+  function findHwLesson(hw, dayLessons, dateStr, groupId) {
+    if (!dayLessons?.length) return null
+    if (hw.lessonId) {
+      const byId = dayLessons.find((l) => l.id === hw.lessonId)
+      if (byId) return byId
+    }
+    const key = String(hw.subject || '').trim().toLowerCase()
+    if (!key) return null
+    return (
+      dayLessons.find(
+        (l) => String(l.subject || '').trim().toLowerCase() === key,
+      ) || null
+    )
+  }
+
+  function scoreHwLesson(hw, dayLessons, dateStr, groupId) {
+    const lesson = findHwLesson(hw, dayLessons, dateStr, groupId)
+    if (!lesson) return { lesson: null, end: null, cancelled: false }
+    const overs = getOverridesForDate(groupId, dateStr)
+    const ov = overs.find((o) => o.lessonId === lesson.id)
+    const view = resolveLesson(lesson, ov)
+    const end = hhmmToMinutes(lesson.end || lesson.start)
+    return { lesson, end, cancelled: !!view.cancelled }
+  }
+
+  function hwLessonSlot(hw, dayLessons, dateStr, groupId) {
+    const { lesson, cancelled } = scoreHwLesson(hw, dayLessons, dateStr, groupId)
+    if (!lesson || cancelled) return null
+    return { start: lesson.start, end: lesson.end || lesson.start }
+  }
+
+  function hwLessonPassed(hw, dayLessons, dateStr, groupId) {
+    const { lesson, end, cancelled } = scoreHwLesson(hw, dayLessons, dateStr, groupId)
+    if (!lesson) return false
+    if (cancelled) return true
+    if (end == null) return false
+    return nowMinutesOfDay() >= end
   }
 
   // —— Быстрые переходы: таб + необязательный подэкран профиля

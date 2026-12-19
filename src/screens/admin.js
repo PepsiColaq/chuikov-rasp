@@ -9,11 +9,11 @@ import { ensureOverrideDraft, overrideIsActiveForList } from './schedule.js'
 import { flash, motionOk, showToast } from '../lib/ui-feedback.js'
 import { ATT_LABEL, AUDIT_FILTERS, AUDIT_TITLES } from '../lib/constants.js'
 import { el } from '../lib/security.js'
-import { ALL_GROUPS_ID, addStarostaCode, banStarostaCode, cleanupOldData, clearOverride, createGroup, deactivateGroup, deleteSessionBatch, fetchAuditLog, fetchSiteStats, findFreeRooms, getAppSettings, getDb, getGroup, getLessons, getSession, getSessionInfo, importSessionLessons, isSiteEnabled, listDayPairSlots, listGroups, listStarostaCodes, renameStarostaLabel, resetSemester, revokeStarostaCode, setAdminDisplayName, setAppSettings, setCodeCompareGroups, setCodeCompareSession, setCodeFreeRooms, setOverride, setSiteEnabled, setStarostaRoleTitle, unbanStarostaCode, undoAudit } from '../lib/store.js'
+import { ALL_GROUPS_ID, addStarostaCode, banStarostaCode, cleanupOldData, clearOverride, createGroup, deactivateGroup, deleteSessionBatch, fetchAuditLog, fetchSiteStats, findFreeRooms, getAppSettings, getDb, getGroup, getLessons, getSession, getSessionInfo, importSessionLessons, isSiteEnabled, listDayPairSlots, listGroups, listStarostaCodes, renameStarostaLabel, resetSemester, revokeStarostaCode, setAdminDisplayName, setAppSettings, setCodeCompareGroups, setCodeCompareSession, setCodeFreeRooms, setFullTeacherNames, setOverride, setSiteEnabled, setStarostaRoleTitle, unbanStarostaCode, undoAudit } from '../lib/store.js'
 import { DAY_NAMES } from '../data/seed.js'
 import { searchGroups } from '../lib/group-match.js'
-import { groupByDate, parseScheduleBook, resolveShift } from '../lib/schedule-import.js'
-import { readXlsx } from '../lib/xlsx.js'
+import { groupByDate, parseScheduleBook, parseTeacherFullNames, resolveShift } from '../lib/schedule-import.js'
+import { readXlsx, readXlsxAllSheets } from '../lib/xlsx.js'
 import { addAdmin, curatorCreate, curatorRevoke, curatorsList, listAdmins, newStudentCode, revokeAdmin } from '../lib/journal.js'
 import { privacyParagraphs, termsParagraphs } from '../lib/legal.js'
 import { hub } from '../app/hub.js'
@@ -725,22 +725,40 @@ const scheduleImport = {
   shiftDays: 0,
   replace: true,
   last: null,
+  fullNames: 0,
 }
 
 /**
- * Достаёт id таблицы из любой ссылки Google Sheets.
- * Понимает /edit, /pub, /export?format=xlsx, ?usp=sharing, #gid=… и голый id.
- * Возвращает '' если это не похоже на таблицу.
+ * Достаёт id таблицы из любой ссылки Google Sheets / Диска.
+ * Понимает /edit, /pub, /export?format=xlsx, ?usp=sharing, #gid=…, open?id=,
+ * drive.google.com/file/d/…, uc?id=…, rtpof=true и голый id.
+ * Возвращает { id, kind: 'sheets' | 'drive' | '' }.
  */
-export function googleSheetId(raw) {
+export function googleSheetInfo(raw) {
   const s = String(raw || '').trim()
-  if (!s) return ''
-  // Голый id: 44 символа из букв, цифр, - и _.
-  if (/^[A-Za-z0-9_-]{20,}$/.test(s)) return s
-  const m = /\/spreadsheets\/(?:u\/\d+\/)?d\/(?:e\/)?([A-Za-z0-9_-]{20,})/.exec(s)
-  if (m) return m[1]
-  const q = /[?&]id=([A-Za-z0-9_-]{20,})/.exec(s)
-  return q ? q[1] : ''
+  if (!s) return { id: '', kind: '' }
+  if (/^[A-Za-z0-9_-]{20,}$/.test(s)) return { id: s, kind: 'sheets' }
+  const isDrive = /drive\.google\.com/i.test(s)
+  const m =
+    /\/spreadsheets\/(?:u\/\d+\/)?d\/(?:e\/)?([A-Za-z0-9_-]{20,})/.exec(s) ||
+    /\/file\/d\/([A-Za-z0-9_-]{20,})/.exec(s) ||
+    /[?&]id=([A-Za-z0-9_-]{20,})/.exec(s)
+  if (!m) return { id: '', kind: '' }
+  const kind = isDrive || /\/file\/d\//.test(s) || /rtpof=true/i.test(s) || /resourcekey=/.test(s)
+    ? 'drive'
+    : 'sheets'
+  return { id: m[1], kind }
+}
+
+export function googleSheetId(raw) {
+  return googleSheetInfo(raw).id
+}
+
+/** Последний шанс для ссылок Google Docs: вытащить id из htmlview или из текста. */
+function googleSheetIdLenient(raw) {
+  const s = String(raw || '')
+  const m = /\/d\/(?:e\/)?([A-Za-z0-9_-]{20,})/.exec(s) || /[?&]id=([A-Za-z0-9_-]{20,})/.exec(s)
+  return m ? m[1] : ''
 }
 
 export function renderScheduleImport() {
@@ -798,6 +816,9 @@ export function renderScheduleImport() {
         el('span', { text: `Пар: ${rep.lessons.length}` }),
         el('span', { text: `Групп: ${matched.length}` }),
         el('span', { text: `Дат: ${rep.dates.length}` }),
+        scheduleImport.fullNames
+          ? el('span', { text: `ФИО преподавателей: ${scheduleImport.fullNames}` })
+          : null,
         rep.unknownGroups.length
           ? el('span', { className: 'is-warn', text: `Без группы: ${rep.unknownGroups.length}` })
           : null,
@@ -834,14 +855,26 @@ export function renderScheduleImport() {
     scheduleImport.report = null
     scheduleImport.baseReport = null
     scheduleImport.book = null
+    scheduleImport.fullNames = 0
     scheduleImport.fileName = file?.name || ''
     if (!file) return paint()
     try {
       scheduleImport.busy = true
       paint()
-      const book = await readXlsx(file)
-      scheduleImport.book = book
-      scheduleImport.baseReport = parseScheduleBook(book, { siteGroups: listGroups(), shiftDays: 0 })
+      // Читаем все листы: первый — расписание, второй (если есть) —
+      // справочник полных ФИО преподавателей для поиска по имени/отчеству.
+      const sheets = await readXlsxAllSheets(file)
+      const first = sheets[0] || (await readXlsx(file))
+      scheduleImport.book = first
+      const extraNames = []
+      for (let i = 1; i < sheets.length; i++) {
+        extraNames.push(...parseTeacherFullNames(sheets[i].rows))
+      }
+      if (extraNames.length) {
+        setFullTeacherNames(extraNames)
+        scheduleImport.fullNames = extraNames.length
+      }
+      scheduleImport.baseReport = parseScheduleBook(first, { siteGroups: listGroups(), shiftDays: 0 })
       scheduleImport.report = scheduleImport.baseReport
       scheduleImport.last = null
     } catch (err) {
@@ -866,7 +899,7 @@ export function renderScheduleImport() {
    */
   const linkInput = el('input', {
     type: 'url',
-    placeholder: 'https://docs.google.com/spreadsheets/d/…',
+    placeholder: 'Вставь ссылку на Google Таблицу или файл…',
     autocomplete: 'off',
     inputmode: 'url',
     className: 'import-link',
@@ -876,9 +909,11 @@ export function renderScheduleImport() {
     className: 'btn secondary',
     text: 'Загрузить по ссылке',
     onClick: async () => {
-      const id = googleSheetId(linkInput.value)
+      const raw = linkInput.value
+      const info = googleSheetInfo(raw)
+      const id = info.id || googleSheetIdLenient(raw)
       if (!id) {
-        flash('Не понял ссылку. Нужна ссылка на Google Таблицу.', true)
+        flash('Не понял ссылку. Нужна ссылка на Google Таблицу или файл на Google Диске.', true)
         return
       }
       if (linkBtn.disabled) return
@@ -886,22 +921,47 @@ export function renderScheduleImport() {
       const oldText = linkBtn.textContent
       linkBtn.textContent = 'Скачиваю…'
       try {
-        const res = await fetch(
+        // /export?format=xlsx понимает и обычные Google Таблицы, и загруженные
+        // .xlsx на Диск (ссылка с rtpof=true). Если один адрес не ответил —
+        // пробуем остальные: диск, /pub, htmlview-вариант.
+        const urls = [
           `https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`,
-        )
-        if (!res.ok) {
-          throw new Error(
-            res.status === 403 || res.status === 404
-              ? 'Таблица закрыта или удалена. Открой доступ «Всем, у кого есть ссылка» или загрузи файл.'
-              : `Google ответил ${res.status}`,
-          )
+          `https://drive.google.com/uc?export=download&id=${id}&confirm=t`,
+          `https://drive.google.com/uc?export=download&id=${id}`,
+          `https://docs.google.com/spreadsheets/d/${id}/pub?output=xlsx`,
+        ]
+        let blob = null
+        let lastErr = ''
+        for (const url of urls) {
+          const ctrl = typeof AbortController === 'function' ? new AbortController() : null
+          const timer = ctrl ? setTimeout(() => ctrl.abort(), 25000) : null
+          try {
+            const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
+            if (!res.ok) {
+              lastErr = res.status === 403 || res.status === 404
+                ? 'Таблица закрыта или удалена. Открой доступ «Всем, у кого есть ссылка» или загрузи файл.'
+                : `Google ответил ${res.status}`
+              continue
+            }
+            const b = await res.blob()
+            if (!b.size || b.size < 64) {
+              lastErr = 'Пришёл пустой файл — проверь ссылку'
+              continue
+            }
+            blob = b
+            break
+          } catch (e) {
+            lastErr = e?.name === 'AbortError' ? 'Google не ответил вовремя — проверь интернет/VPN' : ''
+          } finally {
+            if (timer) clearTimeout(timer)
+          }
         }
-        const blob = await res.blob()
-        if (!blob.size) throw new Error('Пришёл пустой файл — проверь ссылку')
+        if (!blob) throw new Error(lastErr || 'Не удалось скачать таблицу. Проверь, что файл открыт по ссылке.')
         const file = new File([blob], 'google-sheet.xlsx', {
           type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         })
         await loadFile(file)
+        if (scheduleImport.error) throw new Error(scheduleImport.error)
         flash('Таблица загружена — проверь предпросмотр')
       } catch (err) {
         scheduleImport.error =

@@ -166,36 +166,48 @@ async function pickSheet(zip, wantedName) {
   return { entry: target, name: sheetName }
 }
 
-/**
- * Прочитать книгу.
- * @returns {Promise<{name:string, rows:string[][], maxRow:number, maxCol:number}>}
- */
-export async function readXlsx(file, { sheetName = '' } = {}) {
-  if (!file) throw new Error('Файл не выбран')
-  const buf = await file.arrayBuffer()
-  if (!buf || buf.byteLength < 64) throw new Error('Файл пустой или повреждён')
-  if (typeof DOMParser === 'undefined') throw new Error('Браузер не умеет читать .xlsx')
-
-  // Старый .xls (бинарный) — не ZIP, распаковать нечем.
-  const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength))
-  if (head[0] === 0xd0 && head[1] === 0xcf) {
-    throw new Error('Это старый Excel .xls. Пересохрани как .xlsx (Файл → Сохранить как).')
-  }
-
-  const zip = readCentralDirectory(buf)
+/** Все листы книги (порядок как в файле). */
+async function pickSheets(zip) {
   const byName = new Map(zip.entries.map((e) => [e.name, e]))
-
-  // Общие строки: почти весь текст в шаблоне лежит здесь.
-  const shared = []
-  const ssEntry = byName.get('xl/sharedStrings.xml')
-  if (ssEntry) {
-    const doc = parseXml(await readEntry(zip, ssEntry))
-    for (const si of doc.getElementsByTagName('si')) shared.push(nodeText(si))
+  const fallback = zip.entries
+    .filter((e) => /^xl\/worksheets\/[^/]+\.xml$/i.test(e.name))
+    .sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
+    .map((e, i) => ({ name: `Лист${i + 1}`, entry: e }))
+  if (!fallback.length) throw new Error('В файле нет листов — это точно .xlsx?')
+  const wbEntry = byName.get('xl/workbook.xml')
+  if (!wbEntry) return fallback
+  try {
+    const wb = parseXml(await readEntry(zip, wbEntry))
+    const list = [...wb.getElementsByTagName('sheet')].map((s) => ({
+      name: s.getAttribute('name') || '',
+      rid: s.getAttribute('r:id') || s.getAttribute('id') || '',
+    }))
+    const relsEntry = byName.get('xl/_rels/workbook.xml.rels')
+    const rels = new Map()
+    if (relsEntry) {
+      const relDoc = parseXml(await readEntry(zip, relsEntry))
+      for (const r of relDoc.getElementsByTagName('Relationship')) {
+        const id = r.getAttribute('Id') || ''
+        let t = r.getAttribute('Target') || ''
+        if (!t) continue
+        if (!t.startsWith('/')) t = `xl/${t.replace(/^\.\//, '')}`
+        else t = t.slice(1)
+        rels.set(id, t.replace(/\/{2,}/g, '/'))
+      }
+    }
+    const out = []
+    for (const s of list) {
+      const path = rels.get(s.rid)
+      const entry = path && byName.has(path) ? byName.get(path) : null
+      if (entry) out.push({ name: s.name || 'Лист', entry })
+    }
+    return out.length ? out : fallback
+  } catch {
+    return fallback
   }
+}
 
-  const { entry, name } = await pickSheet(zip, sheetName)
-  const doc = parseXml(await readEntry(zip, entry))
-
+function parseSheetXml(doc, shared) {
   const rows = []
   let maxRow = 0
   let maxCol = 0
@@ -224,18 +236,67 @@ export async function readXlsx(file, { sheetName = '' } = {}) {
     }
     if (line.length && r > maxRow) maxRow = r
   }
-
   for (let i = 0; i <= maxRow; i++) {
     const line = rows[i] || (rows[i] = [])
     for (let j = 0; j <= maxCol; j++) if (line[j] === undefined) line[j] = ''
   }
+  return { rows, maxRow: maxRow + 1, maxCol: maxCol + 1 }
+}
 
-  return {
-    name: name || 'Лист1',
-    rows,
-    maxRow: maxRow + 1,
-    maxCol: maxCol + 1,
+async function openWorkbook(file) {
+  if (!file) throw new Error('Файл не выбран')
+  const buf = await file.arrayBuffer()
+  if (!buf || buf.byteLength < 64) throw new Error('Файл пустой или повреждён')
+  if (typeof DOMParser === 'undefined') throw new Error('Браузер не умеет читать .xlsx')
+
+  // Старый .xls (бинарный) — не ZIP, распаковать нечем.
+  const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength))
+  if (head[0] === 0xd0 && head[1] === 0xcf) {
+    throw new Error('Это старый Excel .xls. Пересохрани как .xlsx (Файл → Сохранить как).')
   }
+
+  const zip = readCentralDirectory(buf)
+  const byName = new Map(zip.entries.map((e) => [e.name, e]))
+
+  // Общие строки: почти весь текст в шаблоне лежит здесь.
+  const shared = []
+  const ssEntry = byName.get('xl/sharedStrings.xml')
+  if (ssEntry) {
+    const doc = parseXml(await readEntry(zip, ssEntry))
+    for (const si of doc.getElementsByTagName('si')) shared.push(nodeText(si))
+  }
+  return { zip, shared }
+}
+
+/**
+ * Прочитать книгу (первый лист или указанный по имени).
+ * @returns {Promise<{name:string, rows:string[][], maxRow:number, maxCol:number}>}
+ */
+export async function readXlsx(file, { sheetName = '' } = {}) {
+  const { zip, shared } = await openWorkbook(file)
+  const { entry, name } = await pickSheet(zip, sheetName)
+  const doc = parseXml(await readEntry(zip, entry))
+  const parsed = parseSheetXml(doc, shared)
+  return { name: name || 'Лист1', ...parsed }
+}
+
+/**
+ * Прочитать все листы книги (например, первый — расписание, второй — ФИО преподавателей).
+ * @returns {Promise<{name:string, rows:string[][], maxRow:number, maxCol:number}[]>}
+ */
+export async function readXlsxAllSheets(file) {
+  const { zip, shared } = await openWorkbook(file)
+  const sheets = await pickSheets(zip)
+  const out = []
+  for (const s of sheets) {
+    try {
+      const doc = parseXml(await readEntry(zip, s.entry))
+      out.push({ name: s.name || 'Лист', ...parseSheetXml(doc, shared) })
+    } catch {
+      /* битый лист — пропускаем */
+    }
+  }
+  return out
 }
 
 export default readXlsx

@@ -1944,8 +1944,9 @@ html.hw-lightbox-open {
 
 .teacher-slot-top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 10px;
+  gap: 2px 10px;
   align-items: baseline;
   margin-bottom: 4px;
 }

@@ -40,10 +40,12 @@ export function renderTeacherSlotCard(s) {
   if (s.cancelled) meta.push(el('span', { className: 'badge warn', text: 'пары не будет' }))
   else if (s.overrideType === 'room_only') meta.push(el('span', { className: 'badge warn', text: 'другой кабинет' }))
   else if (s.subjectChanged) meta.push(el('span', { className: 'badge warn', text: 'замена предмета' }))
+  if (s.session) meta.push(el('span', { className: 'badge muted', text: 'сессия' }))
+  if (s.kind) meta.push(el('span', { className: 'badge muted', text: s.kind }))
   return el('div', { className: `card teacher-slot${s.cancelled ? ' cancelled' : ''}` }, [
     el('div', { className: 'teacher-slot-top' }, [
       el('strong', { text: `${s.start}–${s.end}` }),
-      el('span', { className: 'muted', text: s.teacher }),
+      el('span', { className: 'muted', text: s.teacher || s.shortTeacher || '' }),
     ]),
     el('div', { text: s.subject }),
     el('div', {
@@ -230,7 +232,7 @@ export function buildRoomResultsNodes(input, dateInput, paintResults) {
   const { dayNum, slots } = findRoomSlots(q, dateStr)
   const active = slots.filter((s) => !s.cancelled)
 
-  if (dayNum === 7) {
+  if (dayNum === 7 && !slots.length) {
     nodes.push(el('div', { className: 'empty', text: 'В воскресенье пар в расписании нет.' }))
     return nodes
   }
@@ -269,6 +271,8 @@ export function renderRoomSlotCard(s) {
   if (s.cancelled) meta.push(el('span', { className: 'badge warn', text: 'пары не будет' }))
   else if (s.overrideType === 'room_only') meta.push(el('span', { className: 'badge warn', text: 'кабинет заменён' }))
   else if (s.subjectChanged) meta.push(el('span', { className: 'badge warn', text: 'замена предмета' }))
+  if (s.session) meta.push(el('span', { className: 'badge muted', text: 'сессия' }))
+  if (s.kind) meta.push(el('span', { className: 'badge muted', text: s.kind }))
   return el('div', { className: `card teacher-slot${s.cancelled ? ' cancelled' : ''}` }, [
     el('div', { className: 'teacher-slot-top' }, [
       el('strong', { text: `${s.start}–${s.end}` }),
@@ -293,7 +297,7 @@ export function renderTeacherSearch() {
     type: 'search',
     id: 'teacher-query-input',
     value: state.teacherQuery || '',
-    placeholder: 'Начните вводить фамилию…',
+    placeholder: 'Фамилия, имя или отчество…',
     autocomplete: 'off',
     enterKeyHint: 'search',
   })
@@ -330,7 +334,7 @@ export function renderTeacherSearch() {
       el('h3', { text: 'Найти преподавателя' }),
       el('p', {
         className: 'muted',
-        text: 'Например, если у вас пересдача — можно посмотреть, в какой аудитории и во сколько у преподавателя пары в этот день (по всем группам, с учётом замен).',
+        text: 'Можно искать по фамилии, имени или отчеству. Показаны пары на выбранный день по всем группам — и обычные, и сессионные — с учётом замен.',
       }),
       el('p', {
         className: 'muted',
@@ -366,7 +370,7 @@ export function buildTeacherResultsNodes(input, dateInput, paintResults) {
     nodes.push(
       el('p', {
         className: 'muted',
-        text: 'Введите от 2 букв — появятся подходящие фамилии.',
+        text: 'Введите от 2 букв — например, фамилию, имя или отчество.',
       }),
     )
     return nodes
@@ -398,7 +402,7 @@ export function buildTeacherResultsNodes(input, dateInput, paintResults) {
   const active = slots.filter((s) => !s.cancelled)
   const cancelled = slots.filter((s) => s.cancelled)
 
-  if (dayNum === 7) {
+  if (dayNum === 7 && !slots.length) {
     nodes.push(el('div', { className: 'empty', text: 'В воскресенье пар в расписании нет.' }))
   } else if (slots.length) {
     nodes.push(

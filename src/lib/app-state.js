@@ -165,6 +165,8 @@ export const state = {
   formationMarks: null,
   /** Новости на главной: индекс открытой карточки, открыт ли компоузер */
   newsIndex: 0,
+  /** true — пользователь сам трогал/листал карусель: автолистание выключено */
+  newsAutoStop: false,
   newsCompose: false,
   /** Черновик новости между перерисовками: { title, body, pinned, attachments } */
   newsDraft: null,
