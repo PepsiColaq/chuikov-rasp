@@ -1,5 +1,5 @@
 /* Offline shell — bump CACHE to drop stale HTML/JS */
-const CACHE = 'rasp-shell-v180'
+const CACHE = 'rasp-shell-v181'
 const SCOPE_PATH = '/chuikov-rasp/'
 
 function assetUrlsFromHtml(html) {
@@ -11,6 +11,7 @@ function assetUrlsFromHtml(html) {
     if (
       u.includes('/assets/') ||
       u.includes('boot-gate.js') ||
+      u.includes('boot-fallback.js') ||
       u.endsWith('college-logo.jpg') ||
       u.endsWith('manifest.webmanifest')
     ) {

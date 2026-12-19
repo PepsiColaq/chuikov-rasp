@@ -109,6 +109,8 @@ export function overrideIsActiveForList(o, lesson) {
  * (строго после сегодня; если сегодня — после текущего слота).
  */
 export function dueDateForNextLesson(groupId, lesson) {
+  // Сессионная пара привязана к конкретной дате экзамена/зачёта, а не к дню недели семестра.
+  if (lesson?.session && lesson.date) return lesson.date
   const today = todayISO()
   const subject = lesson?.subject || ''
   const day0 = Number(lesson?.day)
@@ -367,12 +369,22 @@ export function renderAddHwInline(groupId, lesson) {
   const form = el('form', { className: 'card', style: 'margin-top:10px;padding:10px' })
   const isSessionLesson = !!lesson?.session
   const nextDue = dueDateForNextLesson(groupId, lesson)
-  const defaultDue = state.weekOffset === 0 ? nextDue : dateForWeekday(lesson.day)
+  const defaultDue = isSessionLesson
+    ? lesson?.date || nextDue
+    : state.weekOffset === 0
+      ? nextDue
+      : dateForWeekday(lesson.day)
   const due = el('input', { type: 'date', value: defaultDue, required: true })
   const dueHint = el('p', {
     className: 'muted due-set-hint',
     text: `Сейчас в сроке: ${formatDateRu(defaultDue)}${
-      defaultDue === nextDue ? ` · следующая пара по «${lesson.subject}»` : ''
+      isSessionLesson
+        ? lesson?.date
+          ? ' · дата пары'
+          : ''
+        : defaultDue === nextDue
+          ? ` · следующая пара по «${lesson.subject}»`
+          : ''
     }`,
   })
   const ta = el('textarea', {
@@ -1243,12 +1255,40 @@ export function renderSessionList() {
   const group = getGroup(state.groupId)
   if (!group) return el('div', { className: 'empty', text: 'Сначала выбери группу' })
 
-  const rows = sessionLessonsForGroup(group.id)
-  if (!rows.length) {
+  const rawRows = sessionLessonsForGroup(group.id)
+  if (!rawRows.length) {
     return el('div', { className: 'card sess-card' }, [
       el('p', { className: 'muted', style: 'margin:0', text: 'У этой группы сессионных пар пока нет.' }),
     ])
   }
+  // Сессионные пары тоже поддерживают замены/отмены (id sl_… в overrides.lesson_id).
+  const rows = rawRows.map((r) => {
+    const dow = new Date(`${r.date}T12:00:00`).getDay() || 7
+    const ov = getOverridesForDate(group.id, r.date).find((o) => o.lessonId === r.id)
+    if (!ov) return { ...r, cancelled: false, overrideType: null, hasOverride: false }
+    const view = resolveLesson(
+      {
+        ...r,
+        day: dow,
+        end: r.end || r.start,
+        session: true,
+        pair: null,
+        weekType: 'every',
+      },
+      ov,
+    )
+    return {
+      ...r,
+      subject: view.effectiveSubject,
+      room: view.effectiveRoom,
+      cancelled: !!view.cancelled,
+      overrideType: view.overrideType,
+      oldRoom: view.oldRoom || '',
+      oldSubject: view.oldSubject || '',
+      hasOverride: true,
+      note: ov.note || '',
+    }
+  })
 
   const todayStr = todayISO()
   const waves = sessionWavesForGroup(group.id)
@@ -1315,7 +1355,9 @@ export function renderSessionList() {
         const past = r.date < todayStr
         const isToday = r.date === todayStr
         const dow = new Date(`${r.date}T12:00:00`).getDay() || 7
-        const cls = ['sess-row', past ? 'is-past' : '', isToday ? 'is-today' : ''].filter(Boolean).join(' ')
+        const cls = ['sess-row', past ? 'is-past' : '', isToday ? 'is-today' : '', r.cancelled ? 'is-cancelled' : '']
+          .filter(Boolean)
+          .join(' ')
         return el('button', {
           type: 'button',
           className: cls,
@@ -1346,7 +1388,18 @@ export function renderSessionList() {
             el('div', { className: 'sess-subject', text: r.subject || '—' }),
             el('div', { className: 'sess-meta' }, [
               el('span', { className: 'sess-time', text: `${r.start}–${r.end || r.start}` }),
-              r.room ? el('span', { className: 'sess-room', text: `ауд. ${r.room}` }) : null,
+              r.cancelled
+                ? el('span', { className: 'badge warn', text: 'пары не будет' })
+                : r.hasOverride && r.oldRoom && r.overrideType === 'room_only'
+                  ? el('span', { className: 'strike', text: `ауд. ${r.oldRoom}` })
+                  : null,
+              r.room && !r.cancelled ? el('span', { className: 'sess-room', text: `ауд. ${r.room}` }) : null,
+              r.hasOverride && !r.cancelled && (r.overrideType === 'subject' || r.overrideType === 'subject_and_room')
+                ? el('span', { className: 'badge warn', text: 'замена' })
+                : null,
+              r.hasOverride && !r.cancelled && r.overrideType === 'room_only'
+                ? el('span', { className: 'badge warn', text: 'кабинет заменён' })
+                : null,
               r.teacher ? el('span', { className: 'sess-teacher', text: r.teacher }) : null,
             ]),
           ]),

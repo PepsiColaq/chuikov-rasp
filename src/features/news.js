@@ -973,6 +973,10 @@ export function renderHomeHero(group) {
  */
 export function startHeroAutoSlide(sectionEl, { count, getIndex, setIndex }) {
   const PERIOD = 20000
+  if (heroAutoDispose) {
+    heroAutoDispose()
+    heroAutoDispose = null
+  }
   if (heroAutoTimer) {
     clearInterval(heroAutoTimer)
     heroAutoTimer = null
@@ -998,22 +1002,9 @@ export function startHeroAutoSlide(sectionEl, { count, getIndex, setIndex }) {
   }
   heroAutoTimer = setInterval(tick, PERIOD)
 
-  // Любое касание, свайп или прокрутка колесом — пользователь сам управляет
-  // лентой: автолистание выключаем совсем, чтобы не выдёргивало слайд.
-  const stop = () => {
-    state.newsAutoStop = true
-    if (heroAutoTimer) {
-      clearInterval(heroAutoTimer)
-      heroAutoTimer = null
-    }
-    sectionEl.removeEventListener('pointerdown', stop, true)
-    sectionEl.removeEventListener('wheel', stop, true)
-    sectionEl.removeEventListener('touchstart', stop, true)
+  const onVisibility = () => {
+    paused = document.hidden
   }
-  sectionEl.addEventListener('pointerdown', stop, { capture: true, passive: true })
-  sectionEl.addEventListener('wheel', stop, { capture: true, passive: true })
-  sectionEl.addEventListener('touchstart', stop, { capture: true, passive: true })
-
   // Пауза на время касания — иначе автолистание выдёргивает слайд из-под пальца.
   const hold = () => {
     held += 1
@@ -1021,10 +1012,41 @@ export function startHeroAutoSlide(sectionEl, { count, getIndex, setIndex }) {
   const release = () => {
     held = Math.max(0, held - 1)
   }
-  sectionEl.addEventListener('pointerdown', hold, { passive: true })
-  sectionEl.addEventListener('pointerup', release, { passive: true })
-  sectionEl.addEventListener('pointercancel', release, { passive: true })
-  sectionEl.addEventListener('pointerleave', release, { passive: true })
+  // Снять таймер, наблюдатель и все слушатели (без пометки «пользователь трогал»).
+  const dispose = () => {
+    if (heroAutoTimer) {
+      clearInterval(heroAutoTimer)
+      heroAutoTimer = null
+    }
+    if (heroAutoObserver) {
+      heroAutoObserver.disconnect()
+      heroAutoObserver = null
+    }
+    document.removeEventListener('visibilitychange', onVisibility)
+    sectionEl.removeEventListener('pointerdown', stop, true)
+    sectionEl.removeEventListener('wheel', stop, true)
+    sectionEl.removeEventListener('touchstart', stop, true)
+    sectionEl.removeEventListener('pointerdown', hold, true)
+    sectionEl.removeEventListener('pointerup', release, true)
+    sectionEl.removeEventListener('pointercancel', release, true)
+    sectionEl.removeEventListener('pointerleave', release, true)
+    if (heroAutoDispose === dispose) heroAutoDispose = null
+  }
+  // Любое касание, свайп или прокрутка колесом — пользователь сам управляет
+  // лентой: автолистание выключаем совсем, чтобы не выдёргивало слайд.
+  const stop = () => {
+    state.newsAutoStop = true
+    dispose()
+  }
+  heroAutoDispose = dispose
+
+  sectionEl.addEventListener('pointerdown', stop, { capture: true, passive: true })
+  sectionEl.addEventListener('wheel', stop, { capture: true, passive: true })
+  sectionEl.addEventListener('touchstart', stop, { capture: true, passive: true })
+  sectionEl.addEventListener('pointerdown', hold, { capture: true, passive: true })
+  sectionEl.addEventListener('pointerup', release, { capture: true, passive: true })
+  sectionEl.addEventListener('pointercancel', release, { capture: true, passive: true })
+  sectionEl.addEventListener('pointerleave', release, { capture: true, passive: true })
 
   // Пауза, когда карусель вне экрана: незачем крутить впустую.
   if (typeof IntersectionObserver === 'function') {
@@ -1037,9 +1059,7 @@ export function startHeroAutoSlide(sectionEl, { count, getIndex, setIndex }) {
     heroAutoObserver.observe(sectionEl)
   }
 
-  document.addEventListener('visibilitychange', () => {
-    paused = document.hidden
-  })
+  document.addEventListener('visibilitychange', onVisibility)
 }
 
 /** Все факультеты, которые вообще есть в колледже — из списка групп. */
@@ -1702,3 +1722,6 @@ export function homeProgramKind() {
 let heroAutoTimer = null
 
 let heroAutoObserver = null
+
+/** Текущая функция очистки автолистания (снимает слушатели при перерендере). */
+let heroAutoDispose = null

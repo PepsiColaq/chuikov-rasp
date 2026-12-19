@@ -9,7 +9,7 @@ import { ensureOverrideDraft, overrideIsActiveForList } from './schedule.js'
 import { flash, motionOk, showToast } from '../lib/ui-feedback.js'
 import { ATT_LABEL, AUDIT_FILTERS, AUDIT_TITLES } from '../lib/constants.js'
 import { el } from '../lib/security.js'
-import { ALL_GROUPS_ID, addStarostaCode, banStarostaCode, cleanupOldData, clearOverride, createGroup, deactivateGroup, deleteSessionBatch, fetchAuditLog, fetchSiteStats, findFreeRooms, getAppSettings, getDb, getGroup, getLessons, getSession, getSessionInfo, importSessionLessons, isSiteEnabled, listDayPairSlots, listGroups, listStarostaCodes, renameStarostaLabel, resetSemester, revokeStarostaCode, setAdminDisplayName, setAppSettings, setCodeCompareGroups, setCodeCompareSession, setCodeFreeRooms, setFullTeacherNames, setOverride, setSiteEnabled, setStarostaRoleTitle, unbanStarostaCode, undoAudit } from '../lib/store.js'
+import { ALL_GROUPS_ID, addStarostaCode, banStarostaCode, cleanupOldData, clearOverride, createGroup, deactivateGroup, deleteSessionBatch, fetchAuditLog, fetchSiteStats, findFreeRooms, getAppSettings, getDb, getGroup, getLessons, getSession, getSessionInfo, getSessionLessons, importSessionLessons, isSiteEnabled, listDayPairSlots, listGroups, listStarostaCodes, renameStarostaLabel, resetSemester, revokeStarostaCode, setAdminDisplayName, setAppSettings, setCodeCompareGroups, setCodeCompareSession, setCodeFreeRooms, setFullTeacherNames, setOverride, setSiteEnabled, setStarostaRoleTitle, unbanStarostaCode, undoAudit } from '../lib/store.js'
 import { DAY_NAMES } from '../data/seed.js'
 import { searchGroups } from '../lib/group-match.js'
 import { groupByDate, parseScheduleBook, parseTeacherFullNames, resolveShift } from '../lib/schedule-import.js'
@@ -173,10 +173,20 @@ export function renderOverrideForm(groupId) {
   const date = el('input', { type: 'date', value: draft.date || todayISO(), required: true })
 
   const lessonSel = el('select', { required: true })
-  const fillLessons = () => {
+  const lessonsForFormDate = () => {
     const dayNum = weekdayFromISO(date.value)
-    const lessons =
-      dayNum == null ? [] : getLessons(groupId).filter((l) => Number(l.day) === dayNum)
+    if (dayNum == null) return { dayNum, lessons: [], session: false }
+    // В день сессии у группы живут сессионные пары (id sl_…), а не семестр.
+    const sess = date.value ? getSessionLessons(groupId, date.value) : []
+    if (sess.length) return { dayNum, lessons: sess, session: true }
+    return {
+      dayNum,
+      lessons: getLessons(groupId).filter((l) => Number(l.day) === dayNum),
+      session: false,
+    }
+  }
+  const fillLessons = () => {
+    const { dayNum, lessons, session } = lessonsForFormDate()
     const prev = lessonSel.value || draft.lessonId || ''
     lessonSel.replaceChildren()
     lessonSel.append(
@@ -186,10 +196,11 @@ export function renderOverrideForm(groupId) {
       }),
     )
     for (const l of lessons) {
+      const time = `${l.start}–${l.end || l.start}`
       lessonSel.append(
         el('option', {
           value: l.id,
-          text: `${l.start}–${l.end} · ${l.subject}${l.room ? ` · ауд. ${l.room}` : ''}`,
+          text: `${time} · ${l.subject}${l.room ? ` · ауд. ${l.room}` : ''}${session ? ' · сессия' : ''}`,
         }),
       )
     }
@@ -299,10 +310,15 @@ export function renderOverridesTab(group) {
     )
   }
 
+  const findOverrideLesson = (o) =>
+    getLessons(group.id).find((l) => l.id === o.lessonId) ||
+    getSessionLessons(group.id, o.date).find((l) => l.id === o.lessonId) ||
+    null
+
   const upcoming = getDb()
     .overrides.filter((o) => {
       if (o.groupId !== group.id) return false
-      const lesson = getLessons(group.id).find((l) => l.id === o.lessonId)
+      const lesson = findOverrideLesson(o)
       return overrideIsActiveForList(o, lesson)
     })
     .sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)))
@@ -316,13 +332,13 @@ export function renderOverridesTab(group) {
     )
   } else {
     for (const o of upcoming) {
-      const lesson = getLessons(group.id).find((l) => l.id === o.lessonId)
+      const lesson = findOverrideLesson(o)
       panel.append(
         el('div', { className: 'card' }, [
           el('h3', { text: typeLabel(o.type) }),
           el('p', {
             className: 'muted',
-            text: `${formatDateRu(o.date)} · ${lesson ? lesson.subject : 'пара'} · ${lesson ? `${lesson.start}–${lesson.end}` : ''}`,
+            text: `${formatDateRu(o.date)} · ${lesson ? lesson.subject : 'пара'} · ${lesson ? `${lesson.start}–${lesson.end || lesson.start}` : ''}`,
           }),
           o.newSubject ? el('p', { text: `Новый предмет: ${o.newSubject}` }) : null,
           o.newRoom ? el('p', { text: `Кабинет: ${o.newRoom}` }) : null,

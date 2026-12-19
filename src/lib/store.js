@@ -933,6 +933,32 @@ export function sessionLessonsForGroup(groupId) {
     .sort((a, b) => (a.date === b.date ? a.start.localeCompare(b.start) : a.date.localeCompare(b.date)))
 }
 
+/**
+ * Живёт ли группа в этот день по обычному семестровому шаблону.
+ * В день сессии, внутри волны сессии и в каникулах между волнами
+ * семестровые пары показывать нельзя — иначе справочник преподавателей
+ * и аудиторий и «свободные кабинеты» видят «призраков» семестра.
+ */
+export function isSemesterDay(groupId, dateStr) {
+  const iso = isoOf(dateStr)
+  if (!iso) return false
+  if (getSessionLessons(groupId, iso).length) return false
+  const status = sessionStatusForGroup(groupId, iso)
+  if (status && (status.kind === 'wave' || status.kind === 'gap')) return false
+  return true
+}
+
+/** Кэширующая обёртка вокруг isSemesterDay для одного прохода по всем группам. */
+function semesterDayChecker(iso) {
+  const cache = new Map()
+  return (groupId) => {
+    if (cache.has(groupId)) return cache.get(groupId)
+    const ok = isSemesterDay(groupId, iso)
+    cache.set(groupId, ok)
+    return ok
+  }
+}
+
 /* ── Настройки сайта (главная, построения, сессия) ──────────────────── */
 
 export function getAppSettings() {
@@ -970,6 +996,47 @@ export async function setAppSettings(patch = {}) {
 }
 
 /**
+ * Порядок строк для импорта с заменой: в первую пачку (≤ size) обязательно
+ * кладём по одной строке на каждую группу и на каждую дату файла.
+ * SQL rasp_import_session удаляет старые пары только в разрезе
+ * `даты × группы` из ПЕРВОЙ пачки; без покрывающего набора группы,
+ * которых нет в первой пачке, оставались бы со старыми парами + новыми (дубли).
+ */
+export function planSessionImportOrder(rows, size) {
+  const list = Array.isArray(rows) ? rows : []
+  const limit = Math.max(1, Number(size) || 400)
+  if (list.length <= limit) return list
+  const picked = new Array(list.length).fill(false)
+  const cover = []
+  const seenGroups = new Set()
+  const seenDates = new Set()
+  for (let i = 0; i < list.length; i++) {
+    const r = list[i]
+    const g = r?.groupId
+    const d = r?.date
+    let take = false
+    if (g && !seenGroups.has(g)) {
+      seenGroups.add(g)
+      take = true
+    }
+    if (d && !seenDates.has(d)) {
+      seenDates.add(d)
+      take = true
+    }
+    if (take) {
+      picked[i] = true
+      cover.push(r)
+      if (cover.length >= limit) break
+    }
+  }
+  const rest = []
+  for (let i = 0; i < list.length; i++) {
+    if (!picked[i]) rest.push(list[i])
+  }
+  return cover.concat(rest)
+}
+
+/**
  * Импорт пачки сессионных пар. rows: [{groupId,date,start,end,subject,teacher,room,kind,remote}]
  * replace = true — сначала снести всё за эти же даты у этих же групп.
  */
@@ -981,12 +1048,15 @@ export async function importSessionLessons(rows, { replace = true, batch = '', c
   if (!list.length) throw new Error('Нечего импортировать')
 
   const size = Math.max(50, Number(chunkSize) || 400)
+  // При замене первая пачка обязана покрыть все группы и даты файла,
+  // иначе старые пары части групп не удалятся и появятся дубли.
+  const ordered = replace ? planSessionImportOrder(list, size) : list
   let batchId = String(batch || '').trim()
   let imported = 0
   let skipped = 0
 
-  for (let from = 0; from < list.length; from += size) {
-    const chunk = list.slice(from, from + size)
+  for (let from = 0; from < ordered.length; from += size) {
+    const chunk = ordered.slice(from, from + size)
     const first = from === 0
     const { data, error } = await withTimeout(
       supabase.rpc('rasp_import_session', {
@@ -1276,10 +1346,12 @@ export function findTeacherSlots(query, dateStr) {
 
   const groupsById = new Map((db.groups || []).map((g) => [g.id, g]))
   const slots = []
+  const isSemester = semesterDayChecker(iso)
 
-  // Обычный семестр — по дню недели.
+  // Обычный семестр — по дню недели (только если группа в этот день не на сессии).
   for (const lesson of db.lessons || []) {
     if (Number(lesson.day) !== dayNum) continue
+    if (!isSemester(lesson.groupId)) continue
     const teacher = cleanTeacherName(lesson.teacher)
     if (!teacher) continue
     if (!teacherMatchesQuery(teacher, q)) continue
@@ -1423,8 +1495,10 @@ export function listDayPairSlots(dateStr) {
     const key = `${start}|${end}`
     if (!map.has(key)) map.set(key, { start, end, key })
   }
+  const isSemester = semesterDayChecker(iso)
   for (const l of db.lessons || []) {
     if (Number(l.day) !== dayNum) continue
+    if (!isSemester(l.groupId)) continue
     add(l)
   }
   for (const r of db.sessionLessons || []) {
@@ -1492,9 +1566,11 @@ export function findRoomSlots(query, dateStr) {
     })
   }
 
+  const isSemester = semesterDayChecker(iso)
   if (dayNum !== 7) {
     for (const lesson of db.lessons || []) {
       if (Number(lesson.day) !== dayNum) continue
+      if (!isSemester(lesson.groupId)) continue
       const ovList = getOverridesForDate(lesson.groupId, iso)
       const ov = ovList.find((o) => o.lessonId === lesson.id)
       const view = resolveLesson(lesson, ov)
@@ -1560,8 +1636,10 @@ export function findFreeRooms(dateStr, start, end) {
     busyMap.get(key).lessons.push(row)
   }
 
+  const isSemester = semesterDayChecker(iso)
   for (const lesson of db.lessons || []) {
     if (Number(lesson.day) !== dayNum) continue
+    if (!isSemester(lesson.groupId)) continue
     const ovList = getOverridesForDate(lesson.groupId, iso)
     const ov = ovList.find((o) => o.lessonId === lesson.id)
     const view = resolveLesson(lesson, ov)

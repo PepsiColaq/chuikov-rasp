@@ -151,7 +151,10 @@ function renderEditorGradesHome(ctx) {
     ])
   }
   const date = ctx.dateForWeekday(ctx.state.day)
-  const lessons = ctx.getLessons(group.id).filter((l) => Number(l.day) === Number(ctx.state.day))
+  // В день сессии lessonsOn вернёт экзамены/зачёты, иначе — семестровый шаблон.
+  const lessons = ctx.lessonsOn
+    ? ctx.lessonsOn(group.id, date)
+    : ctx.getLessons(group.id).filter((l) => Number(l.day) === Number(ctx.state.day))
 
   // Свой переключатель дней: раньше день менялся только на вкладке «Пары».
   const hasSat = ctx.getLessons(group.id, 6).length > 0
@@ -738,7 +741,16 @@ function paintTools(ctx, spec, group, students, byStudent, prev, allMarks, tools
               })
             }
             ctx.flash(`Неявки скопированы: ${prevMarks.length}`)
-            loadJournal(ctx, spec, group, ctx.getLessons(spec.groupId).filter((l) => lessonMatchesDate(ctx, l, spec.date)), tools, list)
+            loadJournal(
+              ctx,
+              spec,
+              group,
+              ctx.lessonsOn
+                ? ctx.lessonsOn(spec.groupId, spec.date)
+                : ctx.getLessons(spec.groupId).filter((l) => lessonMatchesDate(ctx, l, spec.date)),
+              tools,
+              list,
+            )
           } catch (err) {
             ctx.flash(err.message, true)
           }

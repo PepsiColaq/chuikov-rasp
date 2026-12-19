@@ -256,6 +256,24 @@
   color: var(--accent);
 }
 
+/* Замены и отмены сессионных пар в списке «Сессия». */
+.sess-row.is-cancelled {
+  opacity: 0.55;
+}
+
+.sess-row.is-cancelled .sess-subject {
+  text-decoration: line-through;
+}
+
+.sess-meta .strike {
+  text-decoration: line-through;
+}
+
+.sess-meta .badge {
+  padding: 1px 6px;
+  font-size: 10px;
+}
+
 html[data-theme='dark'] .sess-kind.kind-exam {
   color: #ff9b93;
   background: color-mix(in srgb, #ff9b93 18%, transparent);

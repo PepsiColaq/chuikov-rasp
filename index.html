@@ -91,7 +91,7 @@
       }
     </style>
     <!-- Синхронно ДО body: решает мигание заставки при обновлении -->
-    <script src="/chuikov-rasp/boot-gate.js?v=180"></script>
+    <script src="/chuikov-rasp/boot-gate.js?v=181"></script>
   </head>
   <body>
     <div id="app">
@@ -104,20 +104,6 @@
       </div>
     </div>
     <script type="module" src="/src/main.js"></script>
-    <script>
-      /* Если JS не поднялся (битый SW-кэш) — кнопка обновить вместо вечной заставки */
-      setTimeout(function () {
-        try {
-          if (window.__RASP_BOOTED__) return
-          var app = document.getElementById('app')
-          if (!app || !app.querySelector('#boot-splash')) return
-          app.innerHTML =
-            '<div style="padding:48px 20px;text-align:center;font-family:system-ui,sans-serif">' +
-            '<p style="margin:0 0 16px">Не загрузилось. Нажмите «Обновить».</p>' +
-            '<button type="button" onclick="location.reload()" style="font-size:16px;padding:10px 20px;border-radius:10px;border:0;background:#1a1a1a;color:#fff">Обновить</button>' +
-            '</div>'
-        } catch (e) {}
-      }, 7000)
-    </script>
+    <script src="/chuikov-rasp/boot-fallback.js?v=181"></script>
   </body>
 </html>
