@@ -248,7 +248,7 @@ html body, html[data-theme].boot-skip-splash body { background: var(--bg); }
   .home-panel .home-hero { border-radius: 20px; box-shadow: var(--shadow); }
   .home-hero img.home-hero-img, .home-hero .home-hero-img-blank { aspect-ratio: 1.75; }
   .home-hero .home-hero-veil { background: linear-gradient(180deg, #0510210a 14%, #05102180 51%, #040c1eee 100%); }
-  .home-hero .home-hero-caption { left: 16px; right: 16px; bottom: 24px; }
+  .home-hero .home-hero-caption { left: 16px; right: 16px; bottom: 22px; padding: 0; }
   .home-hero .home-hero-caption-title { font-size: 15px; font-weight: 650; line-height: 1.22; letter-spacing: -.02em; -webkit-line-clamp: 3; }
   .home-hero .home-hero-caption-text, .home-hero .home-hero-more { display: none; }
   .home-hero .home-hero-date { font-size: 11px; }

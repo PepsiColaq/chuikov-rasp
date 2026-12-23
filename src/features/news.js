@@ -694,28 +694,8 @@ export function renderHomeHero(group) {
   const items = getNews(group?.id || state.groupId)
   const canEditNews = canWriteNews(state.groupId)
 
-  const base = import.meta.env.BASE_URL || '/chuikov-rasp/'
-
   if (!items.length) {
-    if (!canEditNews) {
-      // Новостей ещё нет — оставляем привычный фасад, чтобы главная не выглядела пустой.
-      return el('section', { className: 'home-hero' }, [
-        el('div', { className: 'home-hero-track' }, [
-          el('article', { className: 'home-hero-slide' }, [
-            el('img', {
-              className: 'home-hero-img',
-              src: `${base}hero-1200.jpg`,
-              srcset: `${base}hero-800.jpg 800w, ${base}hero-1200.jpg 1200w`,
-              sizes: '(max-width: 520px) 100vw, 820px',
-              alt: 'Колледж имени В. И. Чуйкова',
-              loading: 'eager',
-              decoding: 'async',
-            }),
-            el('div', { className: 'home-hero-veil', 'aria-hidden': 'true' }),
-          ]),
-        ]),
-      ])
-    }
+    if (!canEditNews) return null
     return el('section', { className: 'home-hero home-hero-empty' }, [
       el('div', { className: 'home-hero-empty-inner' }, [
         el('p', { className: 'home-hero-empty-title', text: 'События колледжа' }),
@@ -1636,17 +1616,24 @@ export function renderHome() {
 
   // —— Карусель событий: фото + подпись поверх, листается пальцем.
   const hero = renderHomeHero(group)
-  const news = el('div', { className: 'home-news-column' }, [
-    el('h2', { className: 'home-desktop-heading', text: 'Новости' }),
-    el('h3', { className: 'home-section-title mobile-only', text: getNews(group?.id).length ? 'Новости' : 'Наш колледж' }),
-    hero,
-  ])
-  wrap.append(news)
+  const newsKids = []
+  if (hero) {
+    newsKids.push(
+      el('h2', { className: 'home-desktop-heading', text: 'Новости' }),
+      el('h3', { className: 'home-section-title mobile-only', text: 'Новости' }),
+      hero,
+    )
+  }
+  const news = el('div', { className: 'home-news-column' }, newsKids)
+  if (newsKids.length) wrap.append(news)
 
   // —— Компоузер новости (староста/админ): открывается кнопкой «+» на карусели
   if (state.newsCompose) {
     const composer = renderNewsComposer(group)
-    if (composer) news.append(composer)
+    if (composer) {
+      news.append(composer)
+      if (!news.isConnected) wrap.append(news)
+    }
   }
 
   if (!group) {
