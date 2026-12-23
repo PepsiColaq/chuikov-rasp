@@ -549,7 +549,6 @@
   .hw-check[aria-pressed=true] { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent); }
   .hw-card:has(.hw-check[aria-pressed=true]) { border-color: color-mix(in srgb, var(--ok) 46%, var(--line)); }
   .hw-day-title, .journal-day-top h3, .diary-summary-value { font-weight: 670; }
-  .journal-sheet { border-radius: 22px 22px 0 0; }
   .journal-pick, .subject-head, .admin-acc-head { min-height: 48px; }
   .journal-pick-n, .hw-day-count { background: var(--accent-soft); color: var(--accent); border-radius: 10px; }
   .teacher-search h3 { font-size: 18px; }
