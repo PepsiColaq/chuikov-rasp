@@ -180,11 +180,18 @@ export const state = {
 }
 
 export function toggleTheme() {
-  const dark = document.documentElement.dataset.theme !== 'dark'
-  applyTheme(dark ? 'dark' : 'light')
-  document.querySelector('.theme-toggle-ico')?.classList.toggle('is-dark', dark)
-  const label = document.querySelector('.more-settings .more-row .more-row-sub')
-  if (label) label.textContent = dark ? 'Тёмная · сменить' : 'Светлая · сменить'
+  const update = () => {
+    const dark = document.documentElement.dataset.theme !== 'dark'
+    applyTheme(dark ? 'dark' : 'light')
+    document.querySelector('.theme-toggle-ico')?.classList.toggle('is-dark', dark)
+    const label = document.querySelector('.more-settings .more-row .more-row-sub')
+    if (label) label.textContent = dark ? 'Тёмная · сменить' : 'Светлая · сменить'
+  }
+  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    update()
+    return
+  }
+  document.startViewTransition(update)
 }
 
 export function applyTheme(theme) {

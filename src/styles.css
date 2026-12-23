@@ -6297,3 +6297,8 @@ html[data-theme='dark'] .home-feed-due.is-overdue {
   display: flex;
   flex-direction: column;
 }
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 260ms;
+  animation-timing-function: ease-in-out;
+}
