@@ -1,4 +1,12 @@
-/* The touch layout continues to use the bottom navigation. */
+.home-news-column,
+.home-shortcuts {
+  display: contents;
+}
+
+.home-desktop-heading {
+  display: none;
+}
+
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
   html #app.app-tabs {
     --sidebar-width: 212px;
@@ -121,31 +129,62 @@
   .home-panel {
     display: grid;
     grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-    gap: 14px 20px;
+    gap: 24px;
     align-items: start;
     max-width: 1200px;
     margin-inline: auto;
-    padding-top: 20px;
+    padding-top: 24px;
   }
 
-  .home-panel > * {
-    grid-column: 1 / -1;
+  .home-panel > .home-topline {
+    display: none;
+  }
+
+  .home-news-column,
+  .home-shortcuts {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
     min-width: 0;
   }
 
-  .home-panel > .home-now {
-    grid-area: 2 / 2;
-  }
-
-  .home-panel:has(> .home-now) > .home-hero {
-    grid-area: 2 / 1;
+  .home-desktop-heading {
+    display: block;
+    margin: 0;
+    font-size: 1.1rem;
+    line-height: 1.35;
   }
 
   .home-panel .home-hero-img {
-    aspect-ratio: 16 / 9;
+    aspect-ratio: 4 / 3;
   }
 
-  .home-panel > .home-tiles {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .home-shortcuts > .home-now {
+    padding: 18px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--surface) 68%, var(--accent-soft));
+  }
+
+  .home-shortcuts .home-now-title {
+    font-size: 1.2rem;
+  }
+
+  .home-shortcuts > .home-desktop-heading {
+    margin-top: 5px;
+  }
+
+  .home-shortcuts .home-tiles {
+    gap: 8px;
+  }
+
+  .home-shortcuts .home-tile {
+    min-height: 62px;
+    padding: 10px 12px;
+    justify-content: center;
+  }
+
+  .home-shortcuts .home-tile:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent);
   }
 }

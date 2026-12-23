@@ -1557,12 +1557,16 @@ export function renderHome() {
 
   // —— Карусель событий: фото + подпись поверх, листается пальцем.
   const hero = renderHomeHero(group)
-  if (hero) wrap.append(hero)
+  const news = el('div', { className: 'home-news-column' }, [
+    el('h2', { className: 'home-desktop-heading', text: 'Новости' }),
+    hero,
+  ])
+  wrap.append(news)
 
   // —— Компоузер новости (староста/админ): открывается кнопкой «+» на карусели
   if (state.newsCompose) {
     const composer = renderNewsComposer(group)
-    if (composer) wrap.append(composer)
+    if (composer) news.append(composer)
   }
 
   if (!group) {
@@ -1585,7 +1589,8 @@ export function renderHome() {
   const today = todayISO()
   const todayLessons = lessonsForDate(group.id, today)
   const status = getScheduleNowStatus(group.id, today, todayLessons)
-  wrap.append(renderHomeNow(status, group))
+  const shortcuts = el('div', { className: 'home-shortcuts' }, [renderHomeNow(status, group)])
+  wrap.append(shortcuts)
 
   // —— ДЗ на сегодня
   // Прошедшие пары убираем: если пара уже закончилась (или отменена),
@@ -1594,7 +1599,7 @@ export function renderHome() {
     (h) => !isFormationSkipHw(h) && h.dueDate === today && !hwLessonPassed(h, todayLessons, today, group.id),
   )
   if (hwToday.length) {
-    wrap.append(
+    shortcuts.append(
       el('div', { className: 'card home-hw' }, [
         el('div', { className: 'home-card-head' }, [
           el('h3', { text: 'Сдать сегодня' }),
@@ -1679,7 +1684,8 @@ export function renderHome() {
     { programs: 'club', title: 'Кружки и секции', sub: 'Куда записаться' },
     { tab: 'more', more: 'support', title: 'Техподдержка', sub: 'Написать в поддержку' },
   ]
-  wrap.append(
+  shortcuts.append(
+    el('h2', { className: 'home-desktop-heading', text: 'Быстрые переходы' }),
     el(
       'div',
       { className: 'home-tiles' },
