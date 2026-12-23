@@ -4,7 +4,9 @@
 // ничего не пересобирая заново. Поэтому тут и переключение, и жесты, и
 // сохранение прокрутки внутри панели.
 
-import { SELECTED_GROUP_KEY, state } from '../lib/app-state.js'
+import { icon } from '../lib/mobile-ui.js'
+import { SELECTED_GROUP_KEY, toggleTheme, state } from '../lib/app-state.js'
+import { applyAutoSessionView } from './auto-session-view.js'
 import { getPagerTrack, pagerIndex, pagerSnapToIndex, pagerWidth, paneTabId, renderTabBody, resetWindowScroll, softUpdateNav } from './pager.js'
 import { HW_TAB_BY_DAY, TAB_ORDER } from '../lib/constants.js'
 import { clearCascadeAnim } from '../screens/more.js'
@@ -93,6 +95,11 @@ export function switchTab(id, { animate = false, fromDrag = false } = {}) {
       return
     }
     if (fromDrag) softUpdateNav()
+    else if (id) {
+      getPagerTrack()?.querySelector(':scope > .tab-pane:not([inert])')?.scrollTo({
+        top: 0, behavior: motionOk() ? 'smooth' : 'auto',
+      })
+    }
     return
   }
   if (!TAB_ORDER.includes(id)) {
@@ -295,22 +302,41 @@ export function swipeFinish(commitDir) {
 export function renderTop(group) {
   const session = getSession()
   const sub = tabLeadText(state.tab, group)
+  const mobileUser = session
+    ? el('button', {
+        type: 'button', className: 'mobile-account mobile-only', 'aria-label': 'Открыть профиль',
+        onClick: () => switchTab('more', { animate: true }),
+      }, [
+        session.avatarUrl
+          ? el('img', { src: session.avatarUrl, alt: '', referrerpolicy: 'no-referrer' })
+          : icon('more'),
+      ])
+    : null
   return el('header', { className: 'topbar' }, [
+    el('img', { className: 'school-mark mobile-only', src: `${import.meta.env.BASE_URL}college-logo.jpg`, alt: '' }),
     el('div', { className: 'topbar-left' }, [
-      el('div', { className: 'brand', text: `Колледж Чуйкова · ${getSemesterLabel()}` }),
+      el('div', { className: 'brand' }, [
+        'Колледж Чуйкова',
+        el('span', { className: 'desktop-term', text: ` · ${getSemesterLabel()}` }),
+      ]),
       el('button', {
         type: 'button',
         className: 'group-title-btn',
         title: 'Сменить группу',
         onClick: () => openGroupPicker(),
-      }, [el('h1', { text: group ? group.name : 'Группа' })]),
+      }, [el('h1', { text: group ? group.name : 'Группа' }), icon('down', 17)]),
       el('div', { className: 'topbar-sub-row' }, [
         el('p', { className: 'topbar-sub', text: sub || '\u00a0' }),
       ]),
     ]),
+    el('button', {
+      className: 'mobile-theme mobile-only', type: 'button',
+      'aria-label': 'Сменить тему', onClick: toggleTheme,
+    }, [icon('sun'), icon('moon')]),
+    mobileUser,
     session
       ? el('button', {
-          className: 'session-pill',
+          className: 'session-pill desktop-logout',
           type: 'button',
           text: sessionPillText(session),
           onClick: () => {
@@ -334,6 +360,10 @@ export function renderTop(group) {
 export function selectGroup(id) {
   state.groupId = id
   state.prevGroupId = ''
+  state.showPastExams = false
+  state.hwFilterDate = ''
+  state.autoViewApplied = false
+  applyAutoSessionView()
   state.newsIndex = 0
   // Программы старосты привязаны к группе — при смене группы перечитываем.
   programsLoaded.clear()

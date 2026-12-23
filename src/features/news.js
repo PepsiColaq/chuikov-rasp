@@ -5,7 +5,9 @@
 
 import { FACULTY_LABEL, MAX_NEWS_PHOTOS, READER_EASE, READER_SNAP_MS } from '../lib/constants.js'
 import { closeHwLightbox, openHwLightbox } from './lightbox.js'
-import { state } from '../lib/app-state.js'
+import { setScheduleView, state } from '../lib/app-state.js'
+import { icon, subjectLabel } from '../lib/mobile-ui.js'
+import { dayLabel, selectScheduleDate, weekdayNumFromIso, dateForWeekday } from '../lib/time.js'
 import { hapticTap, motionOk, showToast } from '../lib/ui-feedback.js'
 import { getScheduleNowStatus, isFormationSkipHw } from '../screens/schedule.js'
 import { el } from '../lib/security.js'
@@ -745,6 +747,8 @@ export function renderHomeHero(group) {
       {
         className: 'home-hero-slide',
         dataset: { slide: String(i) },
+        role: 'button',
+        'aria-label': item.title,
       },
       [
         photo
@@ -785,10 +789,20 @@ export function renderHomeHero(group) {
   let slotPos = index + loopOffset()
   const setX = (i, animate = true) => {
     slotPos = i
-    track.style.transition = animate ? 'transform 320ms cubic-bezier(0.22, 0.61, 0.36, 1)' : 'none'
+    ;[...track.children].forEach((slide, k) => {
+      slide.tabIndex = k === i ? 0 : -1
+      slide.setAttribute('aria-hidden', String(k !== i))
+    })
+    track.style.transition = animate && motionOk() ? 'transform 320ms cubic-bezier(0.22, 0.61, 0.36, 1)' : 'none'
     track.style.transform = `translate3d(${-i * 100}%,0,0)`
   }
   setX(index + loopOffset(), false)
+
+  track.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    event.target.click()
+  })
 
   // Клик по слайду: cloneNode не копирует обработчики, поэтому слушаем трек.
   track.addEventListener('click', (e) => {
@@ -893,7 +907,9 @@ export function renderHomeHero(group) {
       pid = e.pointerId
       begin(e.clientX, e.clientY)
       try {
-        track.setPointerCapture(pid)
+        // Клик после короткого тапа должен попасть на сам слайд.
+        const slide = e.target.closest('.home-hero-slide')
+        slide?.setPointerCapture(pid)
       } catch {
         /* ignore */
       }
@@ -906,11 +922,6 @@ export function renderHomeHero(group) {
       if (pid === null || e.pointerId !== pid) return
       pid = null
       end()
-      try {
-        track.releasePointerCapture(e.pointerId)
-      } catch {
-        /* ignore */
-      }
     }
     track.addEventListener('pointerup', finish)
     track.addEventListener('pointercancel', finish)
@@ -992,7 +1003,7 @@ export function startHeroAutoSlide(sectionEl, { count, getIndex, setIndex }) {
   let held = 0
   let paused = false
   const tick = () => {
-    if (paused || held) return
+    if (paused || held || !motionOk() || sectionEl.contains(document.activeElement)) return
     if (document.visibilityState !== 'visible') return
     if (!sectionEl.isConnected) return
     if (!state.tab || state.tab !== 'home') return
@@ -1471,6 +1482,75 @@ export function homeNoLessonsText() {
   return Date.now() < t ? text : ''
 }
 
+// Ищем ближайшую пару через календарь группы. Он учитывает сессию и каникулы.
+function nextClass(groupId, today) {
+  const day = weekdayNumFromIso(today)
+  for (let offset = 1; offset <= 28; offset++) {
+    const date = dateForWeekday(day + offset, 0)
+    const lessons = lessonsForDate(groupId, date)
+    if (!lessons.length) continue
+    const changes = getOverridesForDate(groupId, date)
+    for (const lesson of lessons) {
+      const view = resolveLesson(lesson, changes.find((change) => change.lessonId === lesson.id))
+      if (view.cancelled) continue
+      return { lesson, view, date, label: offset === 1 ? 'Завтра' : dayLabel(date) }
+    }
+  }
+  return null
+}
+
+function openLessonDay(date) {
+  selectScheduleDate(date)
+  setScheduleView('simple', { picked: false })
+  gotoTab('schedule', { animate: true })
+  refreshTabPanes(['hw'])
+  const pane = document.querySelector('.tab-pane[data-tab="schedule"]')
+  if (pane) pane.scrollTop = 0
+}
+
+export function mobileAgenda(group) {
+  const today = todayISO()
+  const status = getScheduleNowStatus(group.id, today, lessonsForDate(group.id, today))
+  const live = status?.kind === 'now'
+  const custom = !status && homeNoLessonsText()
+  const item = status?.lesson ? status : nextClass(group.id, today)
+  const date = item?.date || today
+  const lesson = item?.lesson
+  const view = item?.view
+  const label = live ? 'Сейчас' : (item?.label || (lesson ? 'Дальше' : 'Сегодня'))
+  const kind = lesson?.kind || (lesson?.session ? 'Сессия' : 'Пара')
+  const timer = live ? 'Ещё ' + humanMins(status.minsLeft)
+    : status?.kind === 'next' ? 'Через ' + humanMins(status.minsUntil) : ''
+  const room = lesson?.remote ? 'Онлайн' : (view?.effectiveRoom ? 'Ауд. ' + view.effectiveRoom : '')
+  const title = lesson ? view.effectiveSubject : (status?.kind === 'done' ? 'Пары закончились' : 'Сегодня без пар')
+  return el('div', { className: 'mobile-agenda mobile-only' }, [
+    el('div', { className: 'screen-head' }, [
+      el('h2', { text: 'Сегодня' }),
+      el('span', { text: dayLabel(today, { weekday: 'short', day: 'numeric', month: 'long' }) }),
+    ]),
+    custom ? el('p', { className: 'agenda-note', text: custom }) : null,
+    el('button', {
+      className: 'agenda-card', type: 'button', onClick: () => openLessonDay(date),
+    }, [
+      el('span', { className: 'agenda-line' }, [
+        el('span', { className: 'agenda-tag', text: lesson ? label + ' · ' + kind : label }),
+        icon('open', 22),
+      ]),
+      el('strong', { className: 'agenda-title', text: subjectLabel(title) }),
+      lesson ? el('span', { className: 'agenda-details' }, [
+        icon('clock', 17), lesson.start + (lesson.end && lesson.end !== lesson.start ? '–' + lesson.end : ''),
+        room ? [icon('room', 17), room] : null,
+      ]) : el('span', { text: 'Открыть расписание' }),
+      timer || lesson?.teacher ? el('span', { className: 'agenda-foot' }, [
+        el('span', { text: lesson?.teacher || '' }), el('strong', { text: timer }),
+      ]) : null,
+      live ? el('span', { className: 'agenda-progress' }, [
+        el('span', { style: 'width:' + Math.round(100 * status.progress) + '%' }),
+      ]) : null,
+    ]),
+  ])
+}
+
 /** Карточка «идёт сейчас / следующая пара / на сегодня всё». */
 export function renderHomeNow(status, group) {
   if (!status) {
@@ -1519,8 +1599,7 @@ export function renderHomeNow(status, group) {
       className: 'btn secondary home-now-btn',
       text: 'Открыть расписание',
       onClick: () => {
-        state.day = Number(lesson.day) || state.day
-        gotoTab('schedule', { animate: true })
+        openLessonDay(todayISO())
       },
     }),
   ])
@@ -1559,6 +1638,7 @@ export function renderHome() {
   const hero = renderHomeHero(group)
   const news = el('div', { className: 'home-news-column' }, [
     el('h2', { className: 'home-desktop-heading', text: 'Новости' }),
+    el('h3', { className: 'home-section-title mobile-only', text: getNews(group?.id).length ? 'Новости' : 'Наш колледж' }),
     hero,
   ])
   wrap.append(news)
@@ -1589,7 +1669,7 @@ export function renderHome() {
   const today = todayISO()
   const todayLessons = lessonsForDate(group.id, today)
   const status = getScheduleNowStatus(group.id, today, todayLessons)
-  const shortcuts = el('div', { className: 'home-shortcuts' }, [renderHomeNow(status, group)])
+  const shortcuts = el('div', { className: 'home-shortcuts' }, [mobileAgenda(group), renderHomeNow(status, group)])
   wrap.append(shortcuts)
 
   // —— ДЗ на сегодня
@@ -1608,7 +1688,7 @@ export function renderHome() {
         ...hwToday.slice(0, 4).map((h) => {
           const slot = hwLessonSlot(h, todayLessons, today, group.id)
           return el('div', { className: 'home-hw-row' }, [
-            el('strong', { text: h.subject || 'Предмет' }),
+            el('strong', { text: subjectLabel(h.subject) || 'Предмет' }),
             slot
               ? el('span', {
                   className: 'muted',
@@ -1666,11 +1746,15 @@ export function renderHome() {
   // —— Быстрые переходы: таб + необязательный подэкран профиля
   const tiles = [
     { tab: 'schedule', title: 'Расписание', sub: 'Все пары на неделю' },
-    { tab: 'grades', title: 'Журнал', sub: 'Оценки и посещаемость', before: () => (state.studyMode = 'grades') },
-    { tab: 'grades', title: 'Домашка', sub: 'Что задали', before: () => (state.studyMode = 'hw') },
+    { tab: 'grades', title: 'Журнал', sub: 'Оценки и посещаемость', before: () => {
+      state.studyMode = 'grades'
+      state.gradesMode = 'current'
+    } },
+    { tab: 'grades', icon: 'hw', title: 'Домашка', sub: 'Что задали', before: () => (state.studyMode = 'hw') },
     {
       tab: 'grades',
       title: 'Итоговые',
+      icon: 'scores',
       sub: 'Средний балл и прогноз',
       before: () => {
         state.studyMode = 'grades'
@@ -1689,8 +1773,7 @@ export function renderHome() {
     el(
       'div',
       { className: 'home-tiles' },
-      tiles.map((t) =>
-        el('button', {
+      tiles.map((t) => el('button', {
           type: 'button',
           className: 'home-tile',
           onClick: () => {
@@ -1707,6 +1790,7 @@ export function renderHome() {
             gotoTab(t.tab, { animate: true })
           },
         }, [
+          el('span', { className: 'tile-symbol mobile-only' }, [icon(t.icon || t.more || t.programs || t.tab, 22)]),
           el('span', { className: 'home-tile-title', text: t.title }),
           el('span', { className: 'home-tile-sub', text: t.sub }),
         ]),

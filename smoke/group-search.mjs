@@ -89,3 +89,4 @@ if (uniq.length) { fail(`ошибок: ${uniq.length}`); uniq.slice(0, 5).forEac
 else ok('ошибок в консоли нет')
 
 console.log(process.exitCode ? '\n❌ ЕСТЬ ПРОБЛЕМЫ' : '\n✅ ПОИСК ГРУППЫ РАБОТАЕТ БЕЗ ПОТЕРЬ')
+w.close()

@@ -2,6 +2,8 @@ import './styles.css'
 import './styles-v150.css'
 import './styles-compare-session.css'
 import './styles-desktop.css'
+import '@fontsource-variable/onest'
+import './styles-mobile.css'
 import { el } from './lib/security.js'
 import { breakMinutes, DAY_NAMES, DAY_SHORT } from './data/seed.js'
 import {
@@ -140,10 +142,11 @@ import {
 import { privacyParagraphs, termsParagraphs } from './lib/legal.js'
 import { UI_FEEL, UI_MOTION, delay, ensureToastWrap, flash, hapticTap, motionOk, paintFlashSlot, prefersReducedMotion, showToast, textNode, setRenderFn } from './lib/ui-feedback.js'
 import { ATT_LABEL, AUDIT_FILTERS, AUDIT_TITLES, BOOT_SPLASH, BOOT_SPLASH_EXIT_MS, BOOT_SPLASH_MIN_MS, DAY_SWAP_MOTION, FACULTY_LABEL, FORMATION_SKIP_SUBJECT, HW_EMPTY_QUIET, HW_TAB_BY_DAY, MAX_NEWS_PHOTOS, MORE_UI_V2, NAV_ICONS, NAV_WITH_ICONS, PROFILE_AVATARS, PROGRAM_KINDS, PULL_TO_REFRESH, READER_EASE, READER_SNAP_MS, ROLE_LABEL, ROLE_RU, STAFF_KIND_LABEL, TAB_ORDER } from './lib/constants.js'
-import { SELECTED_GROUP_KEY, THEME_KEY, WEEK_MAX, applyTheme, splashStartedAt, state } from './lib/app-state.js'
+import { SELECTED_GROUP_KEY, THEME_KEY, WEEK_MAX, applyTheme, state } from './lib/app-state.js'
 import { installStepsNode, isAndroidDevice, isIosDevice, isStandaloneApp, renderInstallCard, setInstallHelpOpen, tryNativeInstall } from './lib/install.js'
 import { attachmentImageCandidates, bindFileDownload, bindImgCandidates, closeHwLightbox, collectHwPhotoEntries, isHwLightboxOpen, isImageMime, looksLikeHwImage, openHwLightbox, renderHwAttachments, safeStorageUrl } from './features/lightbox.js'
 import { dueDateForNextLesson, ensureOverrideDraft, facultyOfGroup, getScheduleNowStatus, groupHasFormation, groupHomeworkByAuthor, hwAuthorKey, isFormationSkipHw, isHwView, isLessonInPerson, lessonMeta, linkifyHwText, loadFormationDay, maybeSeekHwDay, overrideIsActiveForList, paintFormationRows, paintFormationTools, renderAddHwInline, renderAuthorChip, renderDays, renderFormationCard, renderFormationMarksOverlay, renderHwCard, renderHwTab, renderHwToggleAvatar, renderInlineHwGroups, renderLessonCard, renderMonthCalendar, renderNowStrip, renderSchedule, resolveFormation } from './screens/schedule.js'
+import { mobileAgenda } from './features/news.js'
 import { auditCard, auditGroupName, auditSnapshot, auditTitle, auditWhen, downloadAuditCsv, isAdminSectionOpen, parseAuditDetail, renderAdminFreeRooms, renderAdminPanel, renderAuditSection, renderFormationSettings, renderGroupPicker, renderHomeTextSettings, renderLegalDoc, renderOverrideForm, renderOverridesTab, renderScheduleImport, renderSessionSettings, saveAppSettings, toggleAdminSection, wrapAdminAcc } from './screens/admin.js'
 import { attachCardSwipe, canWriteNews, createReaderShell, formatNewsDate, homeNoLessonsText, homeProgramKind, listFaculties, lockReaderScroll, mountReaderCards, openNewsReader, renderHome, renderHomeHero, renderHomeNow, renderNewsComposer, scrollReaderTo, splitNewsMedia, startHeroAutoSlide, syncComposeToggle, unlockReaderScroll } from './features/news.js'
 import { canManagePrograms, emptyProgramDraft, openProgramReader, programGroupId, programImages, programMetaLine, programVideoSrc, renderProgramEditor, renderPrograms } from './features/programs.js'
@@ -169,7 +172,7 @@ wireHub({ auditDate, calendarDateForWeekday, canEdit, confirmAndLogout, dateForW
 // Внедряем функции из main.js в вынесенный модуль
 setRenderFn(render)
 
-applyTheme(localStorage.getItem(THEME_KEY) || 'light')
+applyTheme(localStorage.getItem(THEME_KEY) || document.documentElement.dataset.theme || 'light')
 
 function normalizePeopleQuery(s) {
   return String(s || '')
@@ -470,6 +473,7 @@ function render(opts = {}) {
     const canBack = !!(state.prevGroupId && getGroup(state.prevGroupId))
     root.append(
       el('header', { className: 'topbar' }, [
+        el('img', { className: 'school-mark mobile-only', src: `${import.meta.env.BASE_URL}college-logo.jpg`, alt: '' }),
         el('div', { className: 'topbar-left' }, [
           el('div', { className: 'brand', text: 'Колледж Чуйкова' }),
           el('h1', { text: 'Выбор группы' }),
@@ -545,59 +549,19 @@ function render(opts = {}) {
   if (focusSnap) restoreFocus(focusSnap, root)
 }
 
-function bootLogoUrl() {
-  const base = import.meta.env.BASE_URL || '/chuikov-rasp/'
-  return `${base}college-logo.jpg`
-}
-
-function paintBootSplash() {
-  const root = document.getElementById('app')
-  if (!root) return
-  if (!BOOT_SPLASH) {
-    root.replaceChildren(
-      el('p', {
-        className: 'muted',
-        style: 'padding:48px 16px;text-align:center;margin:0',
-        text: 'Загрузка…',
-      }),
-    )
-    return
-  }
-  const logo = el('img', {
-    className: 'boot-splash-logo',
-    src: bootLogoUrl(),
-    alt: '',
-    width: '128',
-    height: '128',
-    decoding: 'async',
-  })
-  root.replaceChildren(
-    el('div', { className: 'boot-splash is-ready', role: 'status', 'aria-live': 'polite' }, [
-      el('div', { className: 'boot-splash-badge' }, [
-        el('div', { className: 'boot-splash-halo', 'aria-hidden': 'true' }),
-        logo,
-      ]),
-      el('p', { className: 'boot-splash-title', text: 'Расписание' }),
-      el('p', { className: 'boot-splash-sub', text: 'Колледж им. В.И. Чуйкова' }),
-    ]),
-  )
-}
-
 async function revealAppAfterSplash() {
-  if (!BOOT_SPLASH) {
+  const splash = document.getElementById('boot-splash')
+  if (!splash || !motionOk()) {
+    splash?.remove()
     render()
     return
   }
-  const root = document.getElementById('app')
-  const splash = root?.querySelector('.boot-splash, #boot-splash')
-  const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
-  const wait = Math.max(0, BOOT_SPLASH_MIN_MS - (now - splashStartedAt))
-  if (wait) await delay(wait)
-  if (splash && motionOk()) {
-    splash.classList.add('boot-splash', 'is-leaving')
-    await delay(BOOT_SPLASH_EXIT_MS)
-  }
+  const elapsed = performance.now() - (window.raspSplashStart ?? 0)
+  if (elapsed < BOOT_SPLASH_MIN_MS) await delay(BOOT_SPLASH_MIN_MS - elapsed)
+  // Приложение уже под заставкой, поэтому при переходе нет пустого кадра.
   render()
+  splash.classList.add('is-leaving')
+  window.setTimeout(() => splash.remove(), BOOT_SPLASH_EXIT_MS + 35)
 }
 
 function ensureGroupSelected() {
@@ -662,12 +626,12 @@ async function boot() {
     })
 
   if (showSplash) {
-    paintBootSplash()
     // Сеть в фоне — не держим синий экран до ответа Supabase (раньше до +1.6с).
     refreshSiteGate().catch(() => {})
     await revealAppAfterSplash()
   } else {
     // F5 / reload: контент сразу из кэша, без повторной заставки.
+    document.getElementById('boot-splash')?.remove()
     refreshSiteGate().catch(() => {})
     render()
   }
@@ -754,10 +718,7 @@ async function boot() {
 
   // Полоска «сейчас» + смена календарного дня (полночь) без лишнего шума
   let lastKnownToday = todayISO()
-  const appTodayWeekday = () => {
-    const d = new Date().getDay()
-    return d === 0 || d === 6 ? 1 : d
-  }
+  let lastAgendaMinute = -1
   const softRebuildTabPane = (tabId) => {
     if (!state.groupId) return
     const pane = document.querySelector(`#tab-stage .tab-pane[data-tab="${tabId}"]`)
@@ -773,15 +734,26 @@ async function boot() {
     if (today !== lastKnownToday) {
       const prevToday = lastKnownToday
       lastKnownToday = today
-      // Смотрели именно «сегодня» до полуночи → перейти на новый сегодня (Сб/Вс → Пн, как при старте)
+      // Смотрели именно «сегодня» до полуночи → перейти на новый день
       if (state.weekOffset === 0 && dateForWeekday(state.day) === prevToday) {
-        state.day = appTodayWeekday()
+        state.day = weekdayNumFromIso(today)
       }
       softRebuildTabPane('schedule')
+      if (!state.newsCompose && !homeProgramKind()) softRebuildTabPane('home')
       if (isHwView()) softRebuildTabPane('grades')
       return
     }
-    if (state.tab !== 'schedule' || !state.groupId) return
+    const agenda = document.querySelector('.mobile-agenda')
+    const minute = nowMinutesOfDay()
+    if (agenda && state.groupId && minute !== lastAgendaMinute && !swipe.busy && !swipe.dragging) {
+      const group = getGroup(state.groupId)
+      if (group && !agenda.contains(document.activeElement)) {
+        const next = mobileAgenda(group)
+        if (!agenda.isEqualNode(next)) agenda.replaceWith(next)
+        lastAgendaMinute = minute
+      }
+    }
+    if (state.tab !== 'schedule' || !state.groupId || isEditingFormNow() || state.expandedHw.size) return
     if (state.weekOffset !== 0) return
     if (dateForWeekday(state.day) !== today) return
     softRebuildTabPane('schedule')
@@ -1127,7 +1099,7 @@ window.addEventListener('offline', async () => {
 })
 window.addEventListener('online', () => scheduleSync('online'))
 
-if ('serviceWorker' in navigator) {
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   const base = import.meta.env.BASE_URL || '/chuikov-rasp/'
   let swReloadOnce = false
   navigator.serviceWorker.addEventListener('controllerchange', () => {

@@ -4,8 +4,9 @@
 // Здесь же экраны «забанен» и «сайт закрыт» — они тоже про доступ.
 // Таблицы ролей и подписей вынесены в constants.js.
 
-import { SELECTED_GROUP_KEY, applyTheme, state } from '../lib/app-state.js'
+import { SELECTED_GROUP_KEY, applyTheme, state, toggleTheme } from '../lib/app-state.js'
 import { renderAdminFreeRooms, renderAdminPanel, renderLegalDoc, renderOverridesTab } from './admin.js'
+import { icon } from '../lib/mobile-ui.js'
 import { MORE_UI_V2, NAV_ICONS, NAV_WITH_ICONS, PROFILE_AVATARS, ROLE_LABEL } from '../lib/constants.js'
 import { flash, hapticTap, motionOk, paintFlashSlot, showToast } from '../lib/ui-feedback.js'
 import { isIosDevice, isStandaloneApp, renderInstallCard, setInstallHelpOpen, tryNativeInstall } from '../lib/install.js'
@@ -937,22 +938,7 @@ export function renderMoreV2() {
       leading: themeIco,
       title: 'Оформление',
       sub: isDark ? 'Тёмная · сменить' : 'Светлая · сменить',
-      onClick: () => {
-        const nextDark = !(document.documentElement.getAttribute('data-theme') === 'dark')
-        const next = nextDark ? 'dark' : 'light'
-        applyTheme(next)
-        const ico = document.querySelector('.theme-toggle-ico')
-        const row = document.querySelector('.more-settings .more-row')
-        const subEl = row?.querySelector('.more-row-sub')
-        if (ico && motionOk()) {
-          // force reflow so transition always plays
-          void ico.offsetWidth
-          ico.classList.toggle('is-dark', nextDark)
-          if (subEl) subEl.textContent = nextDark ? 'Тёмная · сменить' : 'Светлая · сменить'
-          return
-        }
-        render()
-      },
+      onClick: toggleTheme,
     }),
     moreSettingsRow({
       icon: 'list',
@@ -1666,6 +1652,7 @@ export function renderNav() {
       const btn = el('button', {
         type: 'button',
         className: state.tab === item.id ? 'active' : '',
+        'aria-current': state.tab === item.id ? 'page' : null,
         onClick: () => {
           hapticTap()
           // Кнопка снизу — плавное появление карточек; свайп идёт без cascade
@@ -1673,7 +1660,8 @@ export function renderNav() {
         },
       })
       if (NAV_WITH_ICONS) {
-        btn.innerHTML = `${NAV_ICONS[item.id]}<span class="nav-label">${item.label}</span>`
+        btn.innerHTML = NAV_ICONS[item.id]
+        btn.append(icon(item.id, 23), el('span', { className: 'nav-label', text: item.label }))
       } else {
         btn.textContent = item.label
       }

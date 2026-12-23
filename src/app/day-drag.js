@@ -47,7 +47,7 @@ export function pickDayIndex(rects, x) {
  * Навесить протяжку на полосу дней.
  *
  * @param {HTMLElement} strip   контейнер .days
- * @param {number[]} days       номера дней в порядке кнопок (1..6)
+ * @param {number[]} days       номера дней в порядке кнопок (1..7)
  * @param {() => HTMLElement|null} getPanel  панель пар для preview-сдвига
  * @param {(day:number) => void} commit      переключить день
  */
@@ -63,10 +63,7 @@ export function wireDayDrag(strip, days, getPanel, commit) {
 
   const buttons = () => [...strip.querySelectorAll('[data-day]')]
 
-  const marker = () => {
-    const p = getPanel()
-    return p || strip
-  }
+  let suppressClick = false
 
   const highlight = (index) => {
     const all = buttons()
@@ -103,10 +100,11 @@ export function wireDayDrag(strip, days, getPanel, commit) {
     pointerId = null
     axis = null
     targetIndex = -1
+    const hadPreview = moved
     moved = false
     strip.classList.remove('is-day-dragging')
     highlight(-1)
-    resetPreview(true)
+    if (hadPreview) resetPreview(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
   }
 
   const indexUnder = (clientX) => {
@@ -121,6 +119,7 @@ export function wireDayDrag(strip, days, getPanel, commit) {
   const onDown = (e) => {
     if (e.button != null && e.button !== 0) return
     if (pointerId != null) return
+    suppressClick = false
     pointerId = e.pointerId ?? 'drag'
     startX = e.clientX
     startY = e.clientY
@@ -128,14 +127,16 @@ export function wireDayDrag(strip, days, getPanel, commit) {
     targetIndex = -1
     moved = false
     try {
-      strip.setPointerCapture?.(e.pointerId)
+      // Захват на кнопке сохраняет адресата обычного тапа, даже если попали в число.
+      const target = e.target.closest('[data-day]') || strip
+      target.setPointerCapture?.(e.pointerId)
     } catch {
       /* не критично */
     }
   }
 
   const onMove = (e) => {
-    if (pointerId == null) return
+    if (pointerId !== (e.pointerId ?? 'drag')) return
     const dx = e.clientX - startX
     const dy = e.clientY - startY
 
@@ -160,18 +161,26 @@ export function wireDayDrag(strip, days, getPanel, commit) {
     if (e.cancelable) e.preventDefault()
   }
 
-  const finish = () => {
-    if (pointerId == null) return
+  const finish = (e) => {
+    if (pointerId !== (e.pointerId ?? 'drag')) return
     const idx = targetIndex
     const wasX = axis === 'x'
     const dragged = moved
     clear()
     if (!wasX || !dragged) return
+    suppressClick = true
     if (idx < 0) return
     const day = days[idx]
     if (day != null) commit(day)
   }
 
+  const onClick = (e) => {
+    if (!suppressClick || !e.detail) return
+    suppressClick = false
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  strip.addEventListener('click', onClick, true)
   strip.addEventListener('pointerdown', onDown)
   strip.addEventListener('pointermove', onMove)
   strip.addEventListener('pointerup', finish)
@@ -185,6 +194,6 @@ export function wireDayDrag(strip, days, getPanel, commit) {
     strip.removeEventListener('pointerup', finish)
     strip.removeEventListener('pointercancel', clear)
     strip.removeEventListener('lostpointercapture', finish)
-    void marker
+    strip.removeEventListener('click', onClick, true)
   }
 }

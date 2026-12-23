@@ -11,6 +11,7 @@ import { ATT_LABEL, AUDIT_FILTERS, AUDIT_TITLES } from '../lib/constants.js'
 import { el } from '../lib/security.js'
 import { ALL_GROUPS_ID, addStarostaCode, banStarostaCode, cleanupOldData, clearOverride, createGroup, deactivateGroup, deleteSessionBatch, fetchAuditLog, fetchSiteStats, findFreeRooms, getAppSettings, getDb, getGroup, getLessons, getSession, getSessionInfo, getSessionLessons, importSessionLessons, isSiteEnabled, listDayPairSlots, listGroups, listStarostaCodes, renameStarostaLabel, resetSemester, revokeStarostaCode, setAdminDisplayName, setAppSettings, setCodeCompareGroups, setCodeCompareSession, setCodeFreeRooms, setFullTeacherNames, setOverride, setSiteEnabled, setStarostaRoleTitle, unbanStarostaCode, undoAudit } from '../lib/store.js'
 import { DAY_NAMES } from '../data/seed.js'
+import { icon } from '../lib/mobile-ui.js'
 import { searchGroups } from '../lib/group-match.js'
 import { groupByDate, parseScheduleBook, parseTeacherFullNames, resolveShift } from '../lib/schedule-import.js'
 import { readXlsx, readXlsxAllSheets } from '../lib/xlsx.js'
@@ -367,7 +368,9 @@ export function renderOverridesTab(group) {
 export function renderGroupPicker() {
   const wrap = el('div', { className: 'panel' })
   const all = listGroups()
-  const q = el('input', { type: 'search', placeholder: 'Поиск группы…' })
+  const q = el('input', {
+    type: 'search', autocomplete: 'off', 'aria-label': 'Найти группу', placeholder: 'Номер группы, например 0903-ПД3',
+  })
   const list = el('div', { className: 'group-list' })
   const paint = () => {
     const query = q.value.trim()
@@ -381,6 +384,10 @@ export function renderGroupPicker() {
       if (strong.length) hits = strong
     }
     const rows = query ? hits.map((hit) => hit.group) : all
+    if (!rows.length) {
+      list.replaceChildren(el('div', { className: 'empty', text: 'Группа не найдена. Проверь номер или попробуй ввести его часть.' }))
+      return
+    }
 
     // swapKeepScroll вместо replaceChildren: иначе контейнер на миг пустеет,
     // документ становится короче и браузер сам прокручивает страницу наверх —
@@ -392,11 +399,13 @@ export function renderGroupPicker() {
           {
             type: 'button',
             className: 'group-pick-btn',
+            'aria-current': state.prevGroupId === g.id ? 'true' : null,
             onClick: (e) => pickGroupWithFeel(g.id, e.currentTarget),
           },
           [
             el('strong', { text: g.name }),
             el('span', { text: g.faculty ? `Факультет ${g.faculty}` : ' ' }),
+            icon(state.prevGroupId === g.id ? 'done' : 'next', 16),
           ]
         )
       )
@@ -408,9 +417,9 @@ export function renderGroupPicker() {
     el('p', {
       className: 'muted',
       style: 'margin:0 0 10px',
-      text: 'Выбери свою группу. Если нажал случайно — «Назад» справа сверху.',
+      text: 'Выбери группу, чтобы увидеть расписание и задания.',
     }),
-    el('div', { className: 'search' }, [q]),
+    el('div', { className: 'search' }, [icon('teachers'), q]),
     list,
   )
   return wrap

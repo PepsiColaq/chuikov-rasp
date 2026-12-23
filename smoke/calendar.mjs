@@ -79,7 +79,7 @@ function boot({ session = null, freezeAt = null, view = 'grid', marks = null } =
   return { w, errors }
 }
 
-const findBtn = (doc, re) => [...doc.querySelectorAll('#app button')].find((b) => re.test(b.textContent || ''))
+const findBtn = (doc, re) => [...doc.querySelectorAll('#app nav.nav button')].find((b) => re.test(b.textContent || ''))
 
 // ═══════════════════════════════════════════════════════════════════
 // 1. Сетка строится

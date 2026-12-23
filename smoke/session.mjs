@@ -10,7 +10,7 @@
 import { JSDOM } from 'jsdom'
 import fs from 'node:fs'
 
-const ROOT = 'D:/чистилка/rasp/'
+const ROOT = './'
 const bundle = fs.readFileSync(ROOT + 'dist-test/app.js', 'utf8')
 const html = fs
   .readFileSync(ROOT + 'index.html', 'utf8')
@@ -85,7 +85,7 @@ function boot({ freezeAt, view = 'grid', picked = false, session = null } = {}) 
   return { w, errors }
 }
 
-const findBtn = (doc, re) => [...doc.querySelectorAll('#app button')].find((b) => re.test(b.textContent || ''))
+const findBtn = (doc, re) => [...doc.querySelectorAll('#app nav.nav button')].find((b) => re.test(b.textContent || ''))
 const goSchedule = async (w) => {
   await findBtn(w.document, /расписание/i)?.dispatchEvent(new w.MouseEvent('click', { bubbles: true }))
   await tick(500)

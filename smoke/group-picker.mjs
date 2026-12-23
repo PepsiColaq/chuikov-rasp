@@ -118,3 +118,4 @@ else {
 }
 
 console.log('\n' + (process.exitCode ? '❌ ВЫБОР ГРУППЫ СЛОМАН' : '✅ Выбор группы работает'))
+window.close()

@@ -6,10 +6,12 @@
 // Функции ядра (render, переход по вкладкам, обновление панелей) зовутся
 // через мост app/hub.js — иначе получился бы циклический импорт.
 
+import { icon, subjectLabel, mobileLayout } from '../lib/mobile-ui.js'
+import { dayLabel, selectScheduleDate } from '../lib/time.js'
 import { WEEK_MAX, setScheduleView, state } from '../lib/app-state.js'
 import { clockNow } from '../lib/clock.js'
 import { attendanceSnapshot } from '../lib/attendance.js'
-import { flash, hapticTap, motionOk, textNode } from '../lib/ui-feedback.js'
+import { flash, hapticTap, motionOk, textNode, showToast } from '../lib/ui-feedback.js'
 import { DAY_SWAP_MOTION, FORMATION_SKIP_SUBJECT, HW_EMPTY_QUIET, HW_TAB_BY_DAY, PROFILE_AVATARS } from '../lib/constants.js'
 import { collectHwPhotoEntries, renderHwAttachments } from '../features/lightbox.js'
 import { addHomework, deleteHomework, getAppSettings, getGroup, getHomework, getLessons, getOverridesForDate, getSession, getSessionInfo, getSessionLessons, isRemoteMode, lessonsForDate, resolveLesson, sessionLessonsForGroup, sessionStatusForGroup, sessionWavesForGroup, uploadHomeworkFiles } from '../lib/store.js'
@@ -205,12 +207,38 @@ export function renderNowStrip(status, formation = null, dateStr = '') {
   return null
 }
 
+function scheduleHeading() {
+  const jumpToday = () => {
+    hapticTap()
+    selectScheduleDate(todayISO())
+    if (state.scheduleView === 'session') setScheduleView('simple', { picked: false })
+    if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
+    else softUpdateNav()
+  }
+  return el('div', { className: 'screen-head mobile-only' }, [
+    el('h2', { text: 'Расписание' }),
+    el('button', { type: 'button', className: 'today-link', onClick: jumpToday }, [
+      icon('today', 17), 'Сегодня',
+    ]),
+  ])
+}
+
+function dayStripLabel(days) {
+  const first = dateForWeekday(1)
+  const last = dateForWeekday(days.at(-1))
+  const from = first.slice(0, 7) === last.slice(0, 7) ? Number(first.slice(-2)) : dayLabel(first)
+  const year = last.slice(0, 4) === todayISO().slice(0, 4) ? '' : ' ' + last.slice(0, 4)
+  return `${from} – ${dayLabel(last)}${year}`
+}
+
 export function renderDays({ allowGrid = false, showViewToggle = false } = {}) {
   const group = getGroup(state.groupId)
-  const hasSat = group
-    ? getLessons(group.id, 6).length > 0
-    : false
-  const days = hasSat ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5]
+  const days = [1, 2, 3, 4, 5]
+  const due = !allowGrid && group
+    ? new Set(getHomework(group.id).filter((h) => !isFormationSkipHw(h)).map((h) => h.dueDate))
+    : null
+  if (state.day >= 6 || due?.has(dateForWeekday(6)) || (group && lessonsForDate(group.id, dateForWeekday(6)).length)) days.push(6)
+  if (state.day === 7 || due?.has(dateForWeekday(7)) || (group && getSessionLessons(group.id, dateForWeekday(7)).length)) days.push(7)
 
   // Переключатель «Сетка / Неделя / Сессия» стоит прямо над содержимым
   // расписания, а не в шапке: так он визуально привязан к тому, что меняет,
@@ -218,7 +246,7 @@ export function renderDays({ allowGrid = false, showViewToggle = false } = {}) {
   // пейджер собирает панели всех вкладок один раз на старте, и проверка
   // state.tab дала бы панель расписания вообще без переключателя.
   const toggleEl = showViewToggle ? scheduleViewToggle() : null
-  const withToggle = (kids) => (toggleEl ? [toggleEl, ...kids] : kids)
+  const withToggle = (kids) => (toggleEl ? [scheduleHeading(), toggleEl, ...kids] : kids)
 
   // Вид «сетка»: календарь на месяц вместо полосы дней.
   if (allowGrid && state.scheduleView === 'grid') {
@@ -227,7 +255,7 @@ export function renderDays({ allowGrid = false, showViewToggle = false } = {}) {
 
   // Вид «сессия»: весь список пар группы сразу — в сессию по одной паре
   // в день, и листать недели ради 14 строк просто неудобно.
-  if (state.scheduleView === 'session') {
+  if (allowGrid && state.scheduleView === 'session') {
     return el('div', { className: 'week-block is-session' }, withToggle([renderSessionList()]))
   }
 
@@ -235,70 +263,86 @@ export function renderDays({ allowGrid = false, showViewToggle = false } = {}) {
     el('button', {
       type: 'button',
       className: 'week-nav-btn',
-      text: '←',
       title: 'Прошлая неделя',
+      'aria-label': 'Прошлая неделя',
       disabled: state.weekOffset <= -WEEK_MAX,
       onClick: () => {
         if (state.weekOffset > -WEEK_MAX) {
+          state.calendarMonthOffset = null
           state.weekOffset -= 1
           if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
           else softUpdateNav()
         }
       },
-    }),
+    }, [el('span', { className: 'legacy-caret', text: '←' }), icon('prev')]),
     el('button', {
       type: 'button',
       className: 'week-nav-label',
-      text: weekRangeLabel(),
+      title: 'Вернуться к текущей неделе',
       onClick: () => {
         state.weekOffset = 0
+        state.calendarMonthOffset = null
         if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
         else softUpdateNav()
       },
-    }),
+    }, [
+      el('span', { className: 'week-long', text: weekRangeLabel() }),
+      el('span', { className: 'mobile-only', text: dayStripLabel(days) }),
+    ]),
     el('button', {
       type: 'button',
       className: 'week-nav-btn',
-      text: '→',
       title: 'Следующая неделя',
+      'aria-label': 'Следующая неделя',
       disabled: state.weekOffset >= WEEK_MAX,
       onClick: () => {
         if (state.weekOffset < WEEK_MAX) {
+          state.calendarMonthOffset = null
           state.weekOffset += 1
           if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
           else softUpdateNav()
         }
       },
-    }),
+    }, [el('span', { className: 'legacy-caret', text: '→' }), icon('next')]),
   ])
 
+  // Общая логика для короткого нажатия и протяжки.
+  const chooseDay = (d) => {
+    const prev = state.day
+    if (isHwView() && HW_TAB_BY_DAY) {
+      if (mobileLayout()) {
+        const date = dateForWeekday(d)
+        state.hwFilterDate = state.hwFilterDate === date ? '' : date
+      } else {
+        state.hwDaySeek = { notify: true }
+      }
+    } else if (d === prev) return
+    hapticTap()
+    state.daySwap = prev !== d && DAY_SWAP_MOTION && motionOk() ? (d > prev ? 'right' : 'left') : null
+    state.day = d
+    if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
+    else {
+      softUpdateNav()
+      maybeSeekHwDay()
+    }
+  }
+  const wholeWeek = due && mobileLayout() && state.hwFilterDate !== dateForWeekday(state.day)
   const strip = el(
     'div',
     { className: 'days' },
     days.map((d) =>
       el('button', {
         type: 'button',
-        className: state.day === d ? 'active' : '',
-        text: DAY_SHORT[d],
+        className: [!wholeWeek && state.day === d ? 'active' : '', due?.has(dateForWeekday(d)) ? 'has-work' : ''].join(' ').trim(),
+        'aria-pressed': String(!wholeWeek && state.day === d),
+        'aria-current': dateForWeekday(d) === todayISO() ? 'date' : null,
+        'aria-label': dayLabel(dateForWeekday(d), { weekday: 'long', month: 'long', day: 'numeric' }) + (due?.has(dateForWeekday(d)) ? ', есть задания' : ''),
         dataset: { day: String(d) },
-        onClick: () => {
-          hapticTap()
-          const prev = state.day
-          if (d === prev) return
-          if (DAY_SWAP_MOTION && motionOk()) {
-            state.daySwap = d > prev ? 'right' : 'left'
-          } else {
-            state.daySwap = null
-          }
-          state.day = d
-          if (isHwView() && HW_TAB_BY_DAY) state.hwDaySeek = { notify: true }
-          if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
-          else {
-            softUpdateNav()
-            maybeSeekHwDay()
-          }
-        },
-      }),
+        onClick: () => chooseDay(d),
+      }, [
+        el('span', { text: DAY_SHORT[d] || 'Вс' }),
+        el('strong', { className: 'mobile-only', text: String(Number(dateForWeekday(d).slice(-2))) }),
+      ]),
     ),
   )
 
@@ -307,26 +351,29 @@ export function renderDays({ allowGrid = false, showViewToggle = false } = {}) {
   wireDayDrag(
     strip,
     days,
-    () => document.querySelector('#app .tab-pane[data-tab="schedule"] .panel'),
-    (d) => {
-      if (d === state.day) return
-      hapticTap()
-      const prev = state.day
-      state.daySwap = DAY_SWAP_MOTION && motionOk() ? (d > prev ? 'right' : 'left') : null
-      state.day = d
-      if (isHwView() && HW_TAB_BY_DAY) state.hwDaySeek = { notify: true }
-      if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
-      else {
-        softUpdateNav()
-        maybeSeekHwDay()
-      }
-    },
+    () => strip.closest('.week-block')?.nextElementSibling,
+    chooseDay,
   )
 
   return el('div', { className: 'week-block' }, withToggle([weekNav, strip]))
 }
 
-export function lessonMeta(lesson, view) {
+function teacherLink(name, date) {
+  return el('button', {
+    type: 'button', className: 'teacher-link', text: name,
+    title: 'Показать расписание преподавателя',
+    onClick: () => {
+      state.teacherMode = 'teacher'
+      state.teacherQuery = name
+      state.teacherDate = date || todayISO()
+      hub.gotoTab('teachers', { animate: true })
+      const pane = document.querySelector('.tab-pane[data-tab="teachers"]')
+      if (pane) pane.scrollTop = 0
+    },
+  })
+}
+
+export function lessonMeta(lesson, view, dateStr) {
   if (view.cancelled) {
     return el('div', { className: 'lesson-meta' }, [
       el('span', { className: 'badge warn', text: 'пары не будет' }),
@@ -336,7 +383,7 @@ export function lessonMeta(lesson, view) {
     return el('div', { className: 'lesson-meta' }, [
       el('span', { className: 'strike', text: `ауд. ${view.oldRoom || '—'}` }),
       textNode(' → '),
-      roomLink(view.effectiveRoom) || textNode(`ауд. ${view.effectiveRoom} `),
+      roomLink(view.effectiveRoom, dateStr) || textNode(`ауд. ${view.effectiveRoom} `),
       el('span', { className: 'badge warn', text: 'замена' }),
     ])
   }
@@ -344,20 +391,20 @@ export function lessonMeta(lesson, view) {
     return el('div', { className: 'lesson-meta' }, [
       textNode(view.oldSubject ? `было: ${view.oldSubject}` : ''),
       view.effectiveRoom ? textNode(' · ') : textNode(' '),
-      view.effectiveRoom ? roomLink(view.effectiveRoom) : null,
+      view.effectiveRoom ? roomLink(view.effectiveRoom, dateStr) : null,
       el('span', { className: 'badge warn', text: 'замена' }),
     ])
   }
   if (lesson.remote) {
     return el('div', { className: 'lesson-meta' }, [
       el('span', { className: 'badge remote', text: 'дистант / онлайн' }),
-      lesson.teacher ? textNode(` · ${lesson.teacher}`) : null,
+      lesson.teacher ? [' · ', teacherLink(lesson.teacher, dateStr)] : null,
     ])
   }
   const nodes = []
-  const link = roomLink(view.effectiveRoom)
+  const link = roomLink(view.effectiveRoom, dateStr)
   if (link) nodes.push(link)
-  if (lesson.teacher) nodes.push(textNode(`${link ? ' · ' : ''}${lesson.teacher}`))
+  if (lesson.teacher) nodes.push(link ? ' · ' : '', teacherLink(lesson.teacher, dateStr))
   return el(
     'div',
     { className: 'lesson-meta' },
@@ -597,7 +644,7 @@ export function renderLessonCard(lesson, dateStr, groupId, opts = {}) {
         })
       : null
   const timeSide = el('div', { className: 'lesson-side' }, [
-    el('div', { className: 'lesson-time', text: `${lesson.start}–${lesson.end}` }),
+    el('div', { className: 'lesson-time' }, [icon('clock', 16), `${lesson.start}–${lesson.end}`]),
     journalLink,
   ])
   if (isLive) {
@@ -608,9 +655,9 @@ export function renderLessonCard(lesson, dateStr, groupId, opts = {}) {
       ]),
       el('p', {
         className: 'lesson-subject',
-        text: view.cancelled ? lesson.subject : view.effectiveSubject,
+        text: subjectLabel(view.cancelled ? lesson.subject : view.effectiveSubject),
       }),
-      lessonMeta(lesson, view),
+      lessonMeta(lesson, view, dateStr),
     )
   } else {
     kids.push(
@@ -618,9 +665,9 @@ export function renderLessonCard(lesson, dateStr, groupId, opts = {}) {
         el('div', {}, [
           el('p', {
             className: 'lesson-subject',
-            text: view.cancelled ? lesson.subject : view.effectiveSubject,
+            text: subjectLabel(view.cancelled ? lesson.subject : view.effectiveSubject),
           }),
-          lessonMeta(lesson, view),
+          lessonMeta(lesson, view, dateStr),
         ]),
         timeSide,
       ]),
@@ -628,12 +675,16 @@ export function renderLessonCard(lesson, dateStr, groupId, opts = {}) {
   }
 
   if (showHwToggle) {
+    // Раскрытие полностью пересобирает узел. Ищем свежий по исходному ID.
+    const currentBody = () => [...document.querySelectorAll('[data-hw-body]')]
+      .find((node) => node.dataset.hwBody === String(lesson.id))
     const quietEmpty = HW_EMPTY_QUIET && !hasHw
     kids.push(
       el(
         'button',
         {
           type: 'button',
+          'aria-expanded': String(expanded),
           className: hasHw
             ? 'hw-toggle'
             : quietEmpty
@@ -648,9 +699,7 @@ export function renderLessonCard(lesson, dateStr, groupId, opts = {}) {
               return
             }
             if (expanded) {
-              const body = document.querySelector(
-                `[data-hw-body="${CSS.escape(String(lesson.id))}"]`,
-              )
+              const body = currentBody()
               if (body?.classList.contains('hw-body-anim')) {
                 body.classList.remove('is-open')
                 await new Promise((resolve) => {
@@ -672,9 +721,7 @@ export function renderLessonCard(lesson, dateStr, groupId, opts = {}) {
             withTabScrollPreserved(tabId, () => render({ force: true }))
             requestAnimationFrame(() => {
               requestAnimationFrame(() => {
-                const body = document.querySelector(
-                  `[data-hw-body="${CSS.escape(String(lesson.id))}"]`,
-                )
+                const body = currentBody()
                 body?.classList.add('is-open')
                 if (state.hwExpandAnimId === lesson.id) state.hwExpandAnimId = null
               })
@@ -699,7 +746,8 @@ export function renderLessonCard(lesson, dateStr, groupId, opts = {}) {
                     : 'ДЗ не задано',
             }),
           ]),
-          textNode(expanded ? '▲' : '▼'),
+          el('span', { className: 'legacy-caret', text: expanded ? '▲' : '▼' }),
+          icon('down', 18),
         ],
       ),
     )
@@ -742,6 +790,7 @@ export function renderLessonCard(lesson, dateStr, groupId, opts = {}) {
   return el(
     'article',
     {
+      dataset: { start: lesson.start, end: lesson.end || '' },
       className: `lesson${view.cancelled ? ' cancelled' : ''}${ov ? ' has-override' : ''}${
         isLive ? ' is-live' : ''
       }`,
@@ -1143,6 +1192,29 @@ export function paintFormationRows(spec, students, byStudent, list, reload) {
   })
 }
 
+async function shareDay(group, iso, lessons, formation) {
+  const overrides = getOverridesForDate(group.id, iso)
+  const lines = [group.name + ' · ' + formatDateRu(iso)]
+  if (formation?.formStart && !formation.skipped) lines.push(formation.formStart + '  Построение')
+  for (const lesson of lessons) {
+    const view = resolveLesson(lesson, overrides.find((o) => o.lessonId === lesson.id))
+    const place = lesson.remote ? 'онлайн' : (view.effectiveRoom ? 'ауд. ' + view.effectiveRoom : '')
+    const time = lesson.start + (lesson.end && lesson.end !== lesson.start ? '–' + lesson.end : '')
+    const details = view.cancelled ? ['отмена'] : [place, lesson.teacher]
+    lines.push([time, subjectLabel(view.effectiveSubject), ...details].filter(Boolean).join(' · '))
+  }
+  const text = lines.join('\n')
+  try {
+    if (navigator.share) await navigator.share({ text })
+    else {
+      await navigator.clipboard.writeText(text)
+      showToast('Расписание скопировано')
+    }
+  } catch (error) {
+    if (error.name !== 'AbortError') window.prompt('Скопируй расписание', text)
+  }
+}
+
 export function renderSchedule() {
   const group = getGroup(state.groupId)
   const dateStr = dateForWeekday(state.day)
@@ -1152,7 +1224,15 @@ export function renderSchedule() {
   loadFormationDay(group.id, dateStr)
   const nowStatus = getScheduleNowStatus(group.id, dateStr, lessons)
   const liveId = nowStatus?.kind === 'now' ? nowStatus.lesson?.id : null
+  const formation = resolveFormation(group.id, dateStr, lessons)
   const frag = el('div', { className: daySwapPanelClass('panel') }, [
+    el('div', { className: 'day-heading mobile-only' }, [
+      el('h3', { text: dayLabel(dateStr, { weekday: 'long', day: 'numeric', month: 'long' }) }),
+      lessons.length ? el('button', {
+        type: 'button', className: 'share-day', 'aria-label': 'Поделиться расписанием на день',
+        onClick: () => shareDay(group, dateStr, lessons, formation),
+      }, [icon('share', 18)]) : null,
+    ]),
     el('p', {
       className: 'muted',
       text: `${DAY_NAMES[state.day] || ''} · ${formatDateRu(dateStr)}`,
@@ -1166,14 +1246,11 @@ export function renderSchedule() {
         el('span', { className: 'schedule-session-badge', text: 'Сессия' }),
         el('span', {
           className: 'muted',
-          text: info.label || 'расписание экзаменов на эту дату',
+          text: info.label || lessons[0]?.kind || 'Расписание экзаменов',
         }),
       ]),
     )
   }
-
-  // Построение: за N мин до первой очной пары (учитывает отмены и дистант).
-  const formation = resolveFormation(group.id, dateStr, lessons)
 
   const strip = renderNowStrip(nowStatus, formation, dateStr)
   if (strip) frag.append(strip)
@@ -1348,14 +1425,19 @@ export function renderSessionList() {
     block.items.push(r)
   }
 
+  const finished = (r) => r.date < todayStr ||
+    (r.date === todayStr && hhmmToMinutes(r.end || r.start) <= nowMinutesOfDay())
+  const pastCount = rows.filter(finished).length
+  const canFold = pastCount > 0 && pastCount < rows.length
+  const upcoming = rows.find((r) => !finished(r) && !r.cancelled)
   const monthBlocks = byMonth.map((b) =>
-    el('div', { className: 'sess-month' }, [
+    el('div', { className: b.items.every(finished) ? 'sess-month is-finished' : 'sess-month' }, [
       el('div', { className: 'sess-month-head', text: b.title }),
       ...b.items.map((r) => {
-        const past = r.date < todayStr
+        const past = finished(r)
         const isToday = r.date === todayStr
         const dow = new Date(`${r.date}T12:00:00`).getDay() || 7
-        const cls = ['sess-row', past ? 'is-past' : '', isToday ? 'is-today' : '', r.cancelled ? 'is-cancelled' : '']
+        const cls = ['sess-row', r === upcoming ? 'is-upcoming' : '', past ? 'is-past' : '', isToday ? 'is-today' : '', r.cancelled ? 'is-cancelled' : '']
           .filter(Boolean)
           .join(' ')
         return el('button', {
@@ -1364,15 +1446,10 @@ export function renderSessionList() {
           title: `Открыть ${formatDateRu(r.date)} в расписании`,
           onClick: () => {
             hapticTap()
-            const dowNum = weekdayNumFromIso(r.date) || dow
-            const anchor = dateForWeekday(1, 0)
-            const diff = Math.round(
-              (new Date(`${r.date}T12:00:00`) - new Date(`${anchor}T12:00:00`)) / 86400000,
-            )
-            state.weekOffset = Math.floor(diff / 7)
-            state.day = dowNum
-            state.calendarMonthOffset = null
-            setScheduleView('simple', { picked: true })
+            selectScheduleDate(r.date)
+            setScheduleView('simple', { picked: false })
+            const pane = document.querySelector('.tab-pane[data-tab="schedule"]')
+            if (pane) pane.scrollTop = 0
             if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
             else {
               softUpdateNav()
@@ -1385,7 +1462,7 @@ export function renderSessionList() {
             el('span', { className: 'sess-day', text: String(Number(String(r.date).slice(8, 10))) }),
           ]),
           el('div', { className: 'sess-main' }, [
-            el('div', { className: 'sess-subject', text: r.subject || '—' }),
+            el('div', { className: 'sess-subject', text: subjectLabel(r.subject) || '—' }),
             el('div', { className: 'sess-meta' }, [
               el('span', { className: 'sess-time', text: `${r.start}–${r.end || r.start}` }),
               r.cancelled
@@ -1405,6 +1482,7 @@ export function renderSessionList() {
           ]),
           el('div', { className: 'sess-side' }, [
             sessionKindBadge(r.kind),
+            r === upcoming && !isToday ? el('span', { className: 'mobile-only sess-next', text: 'Ближайшее' }) : null,
             isToday ? el('span', { className: 'sess-today-badge', text: 'сегодня' }) : null,
           ]),
         ])
@@ -1412,10 +1490,27 @@ export function renderSessionList() {
     ]),
   )
 
-  return el('div', { className: 'card sess-card' }, [
+  const card = el('div', { className: 'card sess-card' }, [
     el('div', { className: 'sess-head' }, headKids),
-    ...monthBlocks,
   ])
+  if (canFold) {
+    const toggle = el('button', {
+      type: 'button', className: 'mobile-only sess-past-toggle',
+      onClick: () => {
+        state.showPastExams = !state.showPastExams
+        paintPast()
+      },
+    })
+    function paintPast() {
+      card.classList.toggle('fold-history', !state.showPastExams)
+      toggle.setAttribute('aria-expanded', String(state.showPastExams))
+      toggle.replaceChildren(state.showPastExams ? 'Скрыть прошедшие' : `Прошедшие · ${pastCount}`, icon('down', 16))
+    }
+    paintPast()
+    card.append(toggle)
+  }
+  card.append(...monthBlocks)
+  return card
 }
 
 /**
@@ -1507,6 +1602,9 @@ export function renderMonthCalendar() {
         {
           type: 'button',
           className: cls,
+          'aria-pressed': String(selected),
+          'aria-current': isToday ? 'date' : null,
+          'aria-disabled': String(isWeekend),
           title: att ? `${formatDateRu(iso)} · ${attended ? 'был' : 'пропуск'}` : formatDateRu(iso),
           onClick: () => {
             if (isWeekend) return
@@ -1628,7 +1726,7 @@ export function renderMonthCalendar() {
 export function renderHwTab() {
   const group = getGroup(state.groupId)
   const weekStart = dateForWeekday(1)
-  const weekEnd = dateForWeekday(6)
+  const weekEnd = dateForWeekday(7)
   const list = getHomework(group.id).filter((h) => {
     if (isFormationSkipHw(h)) return false
     if (!h.dueDate) return state.weekOffset === 0
@@ -1662,9 +1760,8 @@ export function renderHwTab() {
   if (!list.length) {
     panel.append(
       el('div', {
-        className: 'empty',
-        text: 'На эту неделю ДЗ нет. Листай ← → или смотри вкладку «Расписание».',
-      }),
+        className: 'empty hw-empty',
+      }, [icon('complete', 36), 'На этой неделе заданий пока нет.']),
     )
     return panel
   }
@@ -1683,6 +1780,23 @@ export function renderHwTab() {
   }
 
   const byDay = new Map()
+  const selected = state.hwFilterDate === dateForWeekday(state.day)
+  if (selected) {
+    panel.classList.add('hw-filtered')
+    panel.append(el('button', {
+      type: 'button', className: 'hw-week-reset mobile-only',
+      text: 'Все задания за неделю · ' + list.length,
+      onClick: () => {
+        state.hwFilterDate = ''
+        if (!refreshTabPanes(['grades'])) render({ force: true })
+      },
+    }))
+    if (!list.some((item) => item.dueDate === state.hwFilterDate)) {
+      panel.append(el('div', { className: 'empty hw-empty mobile-only' }, [
+        icon('complete', 34), 'На ' + dayLabel(state.hwFilterDate) + ' заданий нет.',
+      ]))
+    }
+  }
   for (const h of list) {
     const key = h.dueDate || ''
     if (!byDay.has(key)) byDay.set(key, [])
@@ -1705,7 +1819,7 @@ export function renderHwTab() {
       el(
         'div',
         {
-          className: 'hw-day-block',
+          className: 'hw-day-block' + (key && key === state.hwFilterDate ? ' is-selected' : ''),
           dataset: dayNum ? { hwDay: String(dayNum) } : undefined,
         },
         [
@@ -1750,7 +1864,7 @@ export function maybeSeekHwDay() {
   if (block) {
     requestAnimationFrame(() => {
       if (pane) {
-        const top = block.offsetTop - 8
+        const top = block.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop - 8
         pane.scrollTo({
           top: Math.max(0, top),
           behavior: motionOk() ? 'smooth' : 'auto',
@@ -1852,13 +1966,53 @@ export function linkifyHwText(raw, className = 'hw-text') {
   return el('p', { className }, kids.length ? kids : [s])
 }
 
+// Приватная отметка на этом устройстве. Храним только ID, без текста и вложений.
+function homeworkCheck(h, groupId) {
+  if (!h.id) return null
+  const session = getSession()
+  const owner = session?.studentId || session?.codeId || session?.role || 'guest'
+  const key = 'rasp_done_v1:' + groupId + ':' + owner
+  const id = String(h.id)
+  const read = () => {
+    const ids = JSON.parse(localStorage.getItem(key) || '[]')
+    return new Set(Array.isArray(ids) ? ids : [])
+  }
+  const button = el('button', {
+    className: 'hw-check mobile-only', type: 'button',
+    title: 'Отметка сохраняется на этом устройстве',
+    onClick: () => {
+      try {
+        const ids = read()
+        if (ids.has(id)) ids.delete(id)
+        else ids.add(id)
+        localStorage.setItem(key, JSON.stringify([...ids].slice(-500)))
+        paint(ids.has(id))
+        hapticTap()
+        showToast(ids.has(id) ? 'Выполнено · на этом устройстве' : 'Отметка снята')
+      } catch {
+        showToast('Не удалось сохранить отметку на устройстве', true)
+      }
+    },
+  })
+  const paint = (done) => {
+    button.setAttribute('aria-pressed', String(done))
+    button.replaceChildren(icon(done ? 'complete' : 'done', 18), done ? 'Выполнено' : 'Отметить выполненным')
+  }
+  try {
+    paint(read().has(id))
+  } catch {
+    return null
+  }
+  return button
+}
+
 export function renderHwCard(h, { showDue = true, groupId = '', canDelete = false } = {}) {
   const by = (h?.authorLabel || '').trim()
   const showBy = by && !/^староста$/i.test(by)
   return el('div', { className: 'card hw-card' }, [
     el('div', { className: 'hw-card-head' }, [
       PROFILE_AVATARS ? renderHwToggleAvatar(h) : null,
-      el('h3', { text: h.subject }),
+      el('h3', { text: subjectLabel(h.subject) }),
     ]),
     PROFILE_AVATARS && showBy
       ? el('p', {
@@ -1871,6 +2025,7 @@ export function renderHwCard(h, { showDue = true, groupId = '', canDelete = fals
       : null,
     h.text && h.text.trim() ? linkifyHwText(h.text, 'hw-text') : null,
     renderHwAttachments(h.attachments, h.images),
+    homeworkCheck(h, groupId),
     canDelete
       ? el('button', {
           type: 'button',

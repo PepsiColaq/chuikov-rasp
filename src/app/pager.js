@@ -63,11 +63,8 @@ export function sizePagerPanes(track, w) {
 export function pagerSetX(x, { animate = false } = {}) {
   const track = getPagerTrack()
   if (!track) return
-  const soft = motionOk()
-  track.style.transition = animate
-    ? soft
-      ? 'transform 0.34s cubic-bezier(.2,.85,.25,1)'
-      : 'transform 0.3s cubic-bezier(.22,.9,.3,1)'
+  track.style.transition = animate && motionOk()
+    ? 'transform .29s cubic-bezier(.2,.8,.25,1)'
     : 'none'
   track.style.transform = `translate3d(${x}px,0,0)`
 }
@@ -88,6 +85,7 @@ export function buildPersistentPager(group, { cascadeTab = null } = {}) {
   for (let idx = 0; idx < TAB_ORDER.length; idx++) {
     const tabId = TAB_ORDER[idx]
     const pane = el('div', { className: 'tab-pane', dataset: { tab: tabId } })
+    pane.inert = idx !== active
     pane.style.flex = `0 0 ${w}px`
     pane.style.width = `${w}px`
     pane.style.minWidth = `${w}px`
@@ -201,6 +199,10 @@ export function renderTabBody(tabId, group, opts = {}) {
   if (consumeCascade) state.cascade = false
   const cascade = wantCascade && motionOk()
   const wrap = el('div', { className: cascade ? 'tab-pane-inner do-cascade' : 'tab-pane-inner' })
+  const heading = { grades: 'Учёба', teachers: 'Справочник', more: 'Профиль' }[tabId]
+  if (heading && (tabId !== 'more' || !state.moreScreen)) {
+    wrap.append(el('div', { className: 'screen-head mobile-only' }, [el('h2', { text: heading })]))
+  }
   if (tabId === 'home') wrap.append(renderHome())
   else if (tabId === 'schedule') wrap.append(renderDays({ allowGrid: true, showViewToggle: true }), renderSchedule())
   else if (tabId === 'grades') wrap.append(renderStudyTab())
@@ -247,6 +249,9 @@ export function renderStudyTab() {
 }
 
 export function softUpdateNav() {
+  getPagerTrack()?.querySelectorAll(':scope > .tab-pane').forEach((pane) => {
+    pane.inert = pane.dataset.tab !== paneTabId(state.tab)
+  })
   const nav = document.querySelector('nav.nav')
   if (!nav) return false
   const buttons = [...nav.querySelectorAll(':scope > button')]
@@ -254,6 +259,8 @@ export function softUpdateNav() {
     const id = TAB_ORDER[i]
     if (!id) return
     btn.classList.toggle('active', state.tab === id)
+    if (state.tab === id) btn.setAttribute('aria-current', 'page')
+    else btn.removeAttribute('aria-current')
   })
   softUpdateTopLead()
   return buttons.length === TAB_ORDER.length

@@ -6,7 +6,9 @@
     try {
       if (window.__RASP_BOOTED__) return
       var app = document.getElementById('app')
-      if (!app || !app.querySelector('#boot-splash')) return
+      var splash = document.getElementById('boot-splash')
+      if (!app || !splash) return
+      splash.remove()
       app.innerHTML =
         '<div style="padding:48px 20px;text-align:center;font-family:system-ui,sans-serif">' +
         '<p style="margin:0 0 16px">Не загрузилось. Нажмите «Обновить».</p>' +

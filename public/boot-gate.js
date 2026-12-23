@@ -3,8 +3,10 @@
    восстанавливает вкладку вместе с sessionStorage — и заставка тогда
    ошибочно скрывалась, оставался пустой экран / «Загрузка…». */
 ;(function () {
+  window.raspSplashStart = performance.now()
   try {
     var theme = localStorage.getItem('rasp_theme_v1')
+    if (!theme && window.matchMedia('(max-width: 1023px), (pointer: coarse)').matches) theme = 'dark'
     if (theme === 'dark' || theme === 'light') {
       document.documentElement.setAttribute('data-theme', theme)
     }

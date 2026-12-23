@@ -14,11 +14,11 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Расписание" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <link rel="manifest" href="/chuikov-rasp/manifest.webmanifest?v=14" />
-    <link rel="apple-touch-icon" href="/chuikov-rasp/apple-touch-icon-v14.png" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/chuikov-rasp/icon-v14-192.png" />
-    <link rel="icon" type="image/svg+xml" href="/chuikov-rasp/favicon.svg?v=14" />
-    <link rel="preload" as="image" href="/chuikov-rasp/college-logo.jpg" />
+    <link rel="manifest" href="/manifest.webmanifest?v=14" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon-v14.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-v14-192.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=14" />
+    <link rel="preload" as="image" href="/college-logo.jpg" />
     <meta
       name="description"
       content="Расписание групп колледжа им. В. И. Чуйкова — неофициальный студенческий ресурс"
@@ -39,43 +39,77 @@
         min-height: 100dvh;
         box-sizing: border-box;
       }
-      /* Первый вход: брендовая заставка из HTML, пока грузится JS */
+      /* Заставка рисуется один раз, до загрузки модулей приложения. */
       #boot-splash {
-        min-height: 100dvh;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 20px;
-        padding: 32px 20px;
-        box-sizing: border-box;
-        font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+        position: fixed;
+        inset: 0;
+        z-index: 2000;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        overflow: hidden;
+        color: white;
         text-align: center;
-        color: #fff;
-        background: radial-gradient(circle at 50% 34%, #2a5a8f 0%, #184271 42%, #0c2544 100%);
+        font-family: "Onest Variable", system-ui, sans-serif;
+        background: radial-gradient(ellipse at 50% 40%, #214cad, #10275c 53%, #08132e 100%);
+        transition: opacity .22s ease-out;
       }
-      #boot-splash img {
-        width: 128px;
-        height: 128px;
+      #boot-splash.is-leaving { opacity: 0; pointer-events: none; }
+      #boot-splash::before, #boot-splash::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      #boot-splash::before {
+        inset: -50%;
+        background: linear-gradient(120deg, transparent 30%, #8abbff17 47%, transparent 62%);
+        animation: dawn 1.16s ease-out both;
+      }
+      #boot-splash::after {
+        background: repeating-radial-gradient(circle at 50% calc(50% - 45px), transparent 0 42px, #c0dcff15 43px, transparent 44px);
+        mask-image: radial-gradient(circle, #000 0, transparent 75%);
+        animation: ripples 1.25s ease-out both;
+      }
+      .launch-seal {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: 124px;
+        height: 124px;
+        margin-bottom: 22px;
+        isolation: isolate;
+        animation: revealSeal .62s cubic-bezier(.16,.88,.25,1.12) both;
+      }
+      .launch-seal img {
+        width: 108px;
+        height: 108px;
         border-radius: 50%;
-        object-fit: cover;
-        padding: 6px;
-        box-sizing: border-box;
-        background: #fff;
-        box-shadow: 0 18px 48px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.5);
+        box-shadow: 0 8px 36px #07163280, 0 0 0 3px #ffffff38;
       }
-      #boot-splash strong {
-        display: block;
-        font-size: 23px;
-        font-weight: 800;
-        letter-spacing: 0.02em;
+      .launch-seal::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background: conic-gradient(transparent, #d9eaff 36%, transparent 40% 55%, #ffdb82 90%, transparent);
+        mask-image: radial-gradient(closest-side, transparent 96%, black 97%);
+        animation: orbit 1.45s cubic-bezier(.2,.8,.2,1) both;
       }
-      #boot-splash span {
-        display: block;
-        margin-top: 4px;
-        font-size: 13px;
-        color: rgba(226,238,255,0.78);
-        font-weight: 500;
+      #boot-splash strong { font-size: 30px; letter-spacing: -.04em; font-weight: 720; line-height: 1.15; }
+      #boot-splash span { margin-top: 8px; color: #d3e2ff; font-size: 14px; }
+      #boot-splash strong, #boot-splash span { animation: rise .48s .13s ease-out both; }
+      #boot-splash span { animation-delay: .2s; }
+      @keyframes revealSeal { from { transform: scale(.74); opacity: 0; } }
+      @keyframes rise { from { opacity: 0; transform: translateY(9px); } }
+      @keyframes orbit { from { transform: rotate(-210deg); } }
+      @keyframes dawn { from { transform: translateX(-80%); } to { transform: translateX(70%); } }
+      @keyframes ripples { from { transform: scale(.68); opacity: 0; } to { transform: scale(1.06); } }
+      @media (prefers-reduced-motion: reduce) {
+        #boot-splash, #boot-splash *, #boot-splash::before, #boot-splash::after, .launch-seal::before {
+          animation: none !important;
+          transition: none;
+        }
       }
       /* F5 / уже были на сайте: не показывать заставку ни на кадр */
       html.boot-skip-splash #boot-splash {
@@ -91,19 +125,16 @@
       }
     </style>
     <!-- Синхронно ДО body: решает мигание заставки при обновлении -->
-    <script src="/chuikov-rasp/boot-gate.js?v=183"></script>
+    <script src="/boot-gate.js?v=184"></script>
   </head>
   <body>
-    <div id="app">
-      <div id="boot-splash" role="status" aria-live="polite">
-        <img src="/chuikov-rasp/college-logo.jpg" alt="" width="128" height="128" />
-        <div>
-          <strong>Расписание</strong>
-          <span>Колледж им. В.И. Чуйкова</span>
-        </div>
-      </div>
+    <div id="app"></div>
+    <div id="boot-splash" role="status" aria-live="polite">
+      <div class="launch-seal"><img src="/college-logo.jpg" fetchpriority="high" width="108" height="108" alt="" /></div>
+      <strong>Расписание</strong>
+      <span>Колледж им. В. И. Чуйкова</span>
     </div>
     <script type="module" src="/src/main.js"></script>
-    <script src="/chuikov-rasp/boot-fallback.js?v=183"></script>
+    <script src="/boot-fallback.js?v=184"></script>
   </body>
 </html>

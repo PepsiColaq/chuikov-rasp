@@ -8,6 +8,7 @@ export const DAY_NAMES = {
   4: 'Четверг',
   5: 'Пятница',
   6: 'Суббота',
+  7: 'Воскресенье',
 }
 
 export const DAY_SHORT = {
@@ -17,6 +18,7 @@ export const DAY_SHORT = {
   4: 'Чт',
   5: 'Пт',
   6: 'Сб',
+  7: 'Вс',
 }
 
 export const CODE_HASHES = codeHashes

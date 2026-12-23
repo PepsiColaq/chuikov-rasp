@@ -1,3 +1,4 @@
+import { icon } from './lib/mobile-ui.js'
 import { el } from './lib/security.js'
 import {
   addGrade as addGradeRpc,
@@ -115,11 +116,21 @@ export function renderGradesTab(ctx) {
   const wrap = el('div', { className: 'panel grades-panel' })
   if (!session) {
     wrap.append(
-      el('div', { className: 'card' }, [
+      el('div', { className: 'card grades-signin' }, [
+        icon('book', 36),
         el('h3', { text: 'Оценки' }),
         el('p', {
           className: 'muted',
-          text: 'Студент входит личным кодом и видит только свои оценки. Староста и преподаватель входят своим кодом и ставят отметки в паре.',
+          text: 'Войди по личному коду, чтобы увидеть оценки и посещаемость. Старостам и преподавателям доступен журнал группы.',
+        }),
+        el('button', {
+          className: 'btn mobile-only', type: 'button', text: 'Войти по коду',
+          onClick: () => {
+            ctx.state.tab = 'more'
+            ctx.state.moreScreen = ''
+            ctx.state.highlightLogin = true
+            ctx.render({ force: true })
+          },
         }),
       ]),
     )

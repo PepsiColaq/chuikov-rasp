@@ -46,17 +46,15 @@ function readViewPicked() {
 export function setScheduleView(mode, { picked = true } = {}) {
   const next = VIEWS.includes(mode) ? mode : 'grid'
   state.scheduleView = next
-  if (picked) state.scheduleViewPicked = true
+  if (!picked) return
+  state.scheduleViewPicked = true
   try {
     localStorage.setItem(SCHEDULE_VIEW_KEY, next)
-    if (picked) localStorage.setItem(SCHEDULE_VIEW_PICKED_KEY, '1')
+    localStorage.setItem(SCHEDULE_VIEW_PICKED_KEY, '1')
   } catch {
     /* ignore */
   }
 }
-
-export const splashStartedAt =
-  typeof performance !== 'undefined' ? performance.now() : Date.now()
 
 export const state = {
   tab: 'home',
@@ -75,6 +73,7 @@ export const state = {
   scheduleViewPicked: readViewPicked(),
   /** Уже применяли автовыбор в этот заход (чтобы не дёргать перерисовку) */
   autoViewApplied: false,
+  showPastExams: false,
   /** Показывать персональные точки явки в сетке (если вошёл студент) */
   calShowAttendance: true,
   groupId: localStorage.getItem(SELECTED_GROUP_KEY) || '',
@@ -96,7 +95,7 @@ export const state = {
       return ''
     }
   })(),
-  day: ((d) => (d === 0 || d === 6 ? 1 : d))(clockNow().getDay()),
+  day: clockNow().getDay() || 7,
   weekOffset: 0,
   prevGroupId: '',
   expandedHw: new Set(),
@@ -104,6 +103,8 @@ export const state = {
   hwExpandAnimId: null,
   /** На вкладке ДЗ: после рендера проскроллить к дню `{ notify: bool }` */
   hwDaySeek: null,
+  /** На телефоне фильтруем ДЗ только после явного выбора даты. */
+  hwFilterDate: '',
   /** Одноразовый флаг: следующий рендер вкладки показать каскадом */
   cascade: true,
   /** Направление анимации смены дня: 'left' | 'right' | null */
@@ -178,9 +179,19 @@ export const state = {
   error: null,
 }
 
+export function toggleTheme() {
+  const dark = document.documentElement.dataset.theme !== 'dark'
+  applyTheme(dark ? 'dark' : 'light')
+  document.querySelector('.theme-toggle-ico')?.classList.toggle('is-dark', dark)
+  const label = document.querySelector('.more-settings .more-row .more-row-sub')
+  if (label) label.textContent = dark ? 'Тёмная · сменить' : 'Светлая · сменить'
+}
+
 export function applyTheme(theme) {
   const t = theme === 'dark' ? 'dark' : 'light'
   document.documentElement.setAttribute('data-theme', t)
+  const bar = document.querySelector('meta[name="theme-color"]')
+  if (bar) bar.content = t === 'dark' ? '#0c111d' : '#f3f6fb'
   try {
     localStorage.setItem(THEME_KEY, t)
   } catch {

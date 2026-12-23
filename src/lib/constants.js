@@ -25,10 +25,10 @@ export const DAY_SWAP_MOTION = true
 export const BOOT_SPLASH = true
 
 /** Заставка видна минимум столько (анимация успевает «прочитаться», без лишней паузы) */
-export const BOOT_SPLASH_MIN_MS = 720
+export const BOOT_SPLASH_MIN_MS = 940
 
-/** Длительность «отлёта» логотипа при выходе */
-export const BOOT_SPLASH_EXIT_MS = 420
+/** Длительность плавного перехода к приложению */
+export const BOOT_SPLASH_EXIT_MS = 220
 
 /** false = старое текстовое меню (бэкап: ui-backups/nav-text-only-before-icons-2026-09-30.md) */
 export const NAV_WITH_ICONS = true

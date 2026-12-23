@@ -75,6 +75,20 @@ export function subtractMinutes(hhmm, mins) {
   return `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`
 }
 
+export function dayLabel(iso, options = { day: 'numeric', month: 'long' }) {
+  const d = new Date(`${iso}T12:00:00`)
+  const label = d.toLocaleDateString('ru-RU', options)
+  return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
+/** Выбор даты общий для расписания и ДЗ. Полдень исключает пограничный сдвиг даты. */
+export function selectScheduleDate(iso) {
+  const offset = new Date(`${iso}T12:00:00`) - new Date(`${dateForWeekday(1, 0)}T12:00:00`)
+  state.weekOffset = Math.floor(Math.round(offset / 86400000) / 7)
+  state.day = weekdayNumFromIso(iso)
+  state.calendarMonthOffset = null
+}
+
 export function weekRangeLabel() {
   const mon = formatDateRu(dateForWeekday(1))
   const end = formatDateRu(dateForWeekday(5))

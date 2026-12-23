@@ -114,7 +114,7 @@
     background: var(--surface);
   }
 
-  .tab-pane[data-tab='schedule'] .is-grid + .panel > .muted:first-child {
+  .tab-pane[data-tab='schedule'] .is-grid + .panel > .day-heading + .muted {
     margin-top: 0;
     color: var(--text);
     font-size: 1.05rem;

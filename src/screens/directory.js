@@ -5,7 +5,8 @@
 // собираются отдельными функциями, чтобы не дублировать разметку.
 
 import { state } from '../lib/app-state.js'
-import { formatDateRu, hhmmToMinutes, normalizeSuggestKey, nowMinutesOfDay, teacherDateLabel, todayISO } from '../lib/time.js'
+import { subjectLabel } from '../lib/mobile-ui.js'
+import { calendarDateForWeekday, weekdayNumFromIso, formatDateRu, hhmmToMinutes, normalizeSuggestKey, nowMinutesOfDay, teacherDateLabel, todayISO } from '../lib/time.js'
 import { el } from '../lib/security.js'
 import { findRoomSlots, findTeacherSlots, findTeacherUpcoming, listDayPairSlots, listScheduleRooms, suggestRooms, suggestTeachers } from '../lib/store.js'
 import { DAY_NAMES } from '../data/seed.js'
@@ -16,7 +17,7 @@ const gotoTab = (...args) => hub.gotoTab(...args)
 const render = (...args) => hub.render(...args)
 
 /** Кликабельный номер аудитории: открывает вкладку «Преп.» в режиме аудитории. */
-export function roomLink(room) {
+export function roomLink(room, date = todayISO()) {
   const value = String(room || '').trim()
   if (!value) return null
   return el('button', {
@@ -29,8 +30,10 @@ export function roomLink(room) {
       e.preventDefault()
       state.teacherMode = 'room'
       state.roomQuery = value
-      state.roomDate = todayISO()
+      state.roomDate = date
       gotoTab('teachers', { animate: true })
+      const pane = document.querySelector('.tab-pane[data-tab="teachers"]')
+      if (pane) pane.scrollTop = 0
     },
   })
 }
@@ -47,7 +50,7 @@ export function renderTeacherSlotCard(s) {
       el('strong', { text: `${s.start}–${s.end}` }),
       el('span', { className: 'muted', text: s.teacher || s.shortTeacher || '' }),
     ]),
-    el('div', { text: s.subject }),
+    el('div', { text: subjectLabel(s.subject) }),
     el('div', {
       className: 'muted',
       text: [
@@ -101,6 +104,19 @@ export function renderTeachersTab() {
   return panel
 }
 
+function dateShortcuts(input, paintResults) {
+  const quick = (label, offset) => el('button', {
+    type: 'button',
+    className: 'chip' + (offset ? ' mobile-only' : ''),
+    text: label,
+    onClick: () => {
+      input.value = calendarDateForWeekday(weekdayNumFromIso(todayISO()) + offset)
+      paintResults()
+    },
+  })
+  return el('div', { className: 'due-quick' }, [quick('Сегодня', 0), quick('Завтра', 1)])
+}
+
 /** Кто в какой аудитории: поиск по номеру кабинета. */
 export function renderRoomSearch() {
   if (!state.roomDate) state.roomDate = todayISO()
@@ -120,7 +136,7 @@ export function renderRoomSearch() {
     id: 'room-date-input',
     value: state.roomDate,
   })
-  const dateLabel = el('label', { text: teacherDateLabel(state.roomDate) })
+  const dateLabel = el('label', { for: dateInput.id, text: teacherDateLabel(state.roomDate) })
 
   const syncState = () => {
     state.roomQuery = input.value
@@ -144,25 +160,13 @@ export function renderRoomSearch() {
 
   wrap.append(
     el('div', { className: 'card teacher-search' }, [
-      el('h3', { text: 'Кто в аудитории' }),
       el('p', {
         className: 'muted',
-        text: 'Введи номер кабинета — увидишь, какие группы и пары там по расписанию в выбранный день, с учётом замен.',
+        text: 'По номеру кабинета можно узнать, кто там занимается в выбранный день.',
       }),
-      el('div', { className: 'field' }, [el('label', { text: 'Аудитория' }), input]),
+      el('div', { className: 'field' }, [el('label', { text: 'Аудитория', for: input.id }), input]),
       el('div', { className: 'field' }, [dateLabel, dateInput]),
-      el('div', { className: 'due-quick' }, [
-        el('button', {
-          type: 'button',
-          className: 'chip',
-          text: 'Сегодня',
-          onClick: () => {
-            state.roomDate = todayISO()
-            dateInput.value = state.roomDate
-            paintResults()
-          },
-        }),
-      ]),
+      dateShortcuts(dateInput, paintResults),
     ]),
     results,
   )
@@ -278,7 +282,7 @@ export function renderRoomSlotCard(s) {
       el('strong', { text: `${s.start}–${s.end}` }),
       el('span', { className: 'muted', text: s.groupName || 'группа' }),
     ]),
-    el('div', { text: s.subject }),
+    el('div', { text: subjectLabel(s.subject) }),
     el('div', {
       className: 'muted',
       text: [s.teacher ? s.teacher : '', s.remote ? 'дистанционно' : ''].filter(Boolean).join(' · '),
@@ -306,7 +310,7 @@ export function renderTeacherSearch() {
     id: 'teacher-date-input',
     value: state.teacherDate,
   })
-  const dateLabel = el('label', { text: teacherDateLabel(state.teacherDate) })
+  const dateLabel = el('label', { for: dateInput.id, text: teacherDateLabel(state.teacherDate) })
 
   const syncState = () => {
     state.teacherQuery = input.value
@@ -331,29 +335,13 @@ export function renderTeacherSearch() {
 
   panel.append(
     el('div', { className: 'card teacher-search' }, [
-      el('h3', { text: 'Найти преподавателя' }),
       el('p', {
         className: 'muted',
-        text: 'Можно искать по фамилии, имени или отчеству. Показаны пары на выбранный день по всем группам — и обычные, и сессионные — с учётом замен.',
+        text: 'Поиск по расписанию всех групп с учётом замен. Фактическое присутствие может отличаться.',
       }),
-      el('p', {
-        className: 'muted',
-        text: 'Это ориентир по расписанию, а не гарантия, что преподаватель сейчас в колледже: замену или отмену могли не внести вовремя.',
-      }),
-      el('div', { className: 'field' }, [el('label', { text: 'Преподаватель' }), input]),
+      el('div', { className: 'field' }, [el('label', { text: 'Преподаватель', for: input.id }), input]),
       el('div', { className: 'field' }, [dateLabel, dateInput]),
-      el('div', { className: 'due-quick' }, [
-        el('button', {
-          type: 'button',
-          className: 'chip',
-          text: 'Сегодня',
-          onClick: () => {
-            state.teacherDate = todayISO()
-            dateInput.value = state.teacherDate
-            paintResults()
-          },
-        }),
-      ]),
+      dateShortcuts(dateInput, paintResults),
     ]),
     results,
   )

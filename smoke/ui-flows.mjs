@@ -109,7 +109,7 @@ check('пять вкладок в меню', navBtns().length === 5, 'кнопо
 navBtns()[2] && click(navBtns()[2])
 await tick(400)
 const studyBefore = (w.document.querySelector('#app .tab-pane[data-tab="grades"]')?.textContent || '').length
-const hwToggle = findByText(w, /домашк|дз/i, '#app button')
+const hwToggle = findByText(w, /домашк|дз/i, '#app .study-tabs button')
 if (hwToggle) {
   click(hwToggle)
   await tick(400)
@@ -122,21 +122,26 @@ if (hwToggle) {
 // ── Расписание: дни недели и стрелки
 navBtns()[1] && click(navBtns()[1])
 await tick(400)
-const dayBtns = [...w.document.querySelectorAll('#app .days button')]
+const schedule = w.document.querySelector('#app .tab-pane[data-tab="schedule"]')
+click(schedule.querySelector('[data-view-mode="simple"]'))
+await tick(350)
+const dayBtns = [...schedule.querySelectorAll('.days button')]
 check('кнопки дней недели есть', dayBtns.length >= 5, 'найдено: ' + dayBtns.length)
 if (dayBtns.length > 2) {
-  const before = w.document.querySelector('#app .tab-pane[data-tab="schedule"]')?.textContent?.length || 0
-  click(dayBtns[2])
-  await tick(400)
-  const after = w.document.querySelector('#app .tab-pane[data-tab="schedule"]')?.textContent?.length || 0
-  check('смена дня перерисовывает расписание', before !== after, `${before} → ${after}`)
+  const target = dayBtns.find((b) => !b.classList.contains('active'))
+  const next = target.dataset.day
+  const before = schedule.querySelector('.days .active')?.dataset.day
+  click(target)
+  await tick(450)
+  const after = schedule.querySelector('.days .active')?.dataset.day
+  check('смена дня перерисовывает расписание', before !== after && after === next, `${before} → ${after}`)
 }
-const weekArrow = [...w.document.querySelectorAll('#app .week-nav button')]
+const weekArrow = [...schedule.querySelectorAll('.week-nav button')]
 if (weekArrow.length >= 2) {
-  const labelBefore = w.document.querySelector('#app .week-nav-label')?.textContent || ''
+  const labelBefore = schedule.querySelector('.week-nav-label')?.textContent || ''
   click(weekArrow[2] || weekArrow[1])
   await tick(400)
-  const labelAfter = w.document.querySelector('#app .week-nav-label')?.textContent || ''
+  const labelAfter = schedule.querySelector('.week-nav-label')?.textContent || ''
   check('стрелка недели меняет подпись', labelBefore !== labelAfter, `«${labelBefore}» → «${labelAfter}»`)
 }
 
