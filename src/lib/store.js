@@ -44,6 +44,20 @@ function networkLooksOffline() {
 function saveOfflineSnap(data) {
   if (!data?.groups?.length) return
   try {
+    let prev = null
+    if (!Array.isArray(data.news) || !Array.isArray(data.programs)) {
+      try {
+        prev = JSON.parse(localStorage.getItem(OFFLINE_SNAP_KEY) || 'null')
+      } catch {
+        prev = null
+      }
+    }
+    const news = Array.isArray(data.news) ? data.news : Array.isArray(prev?.news) ? prev.news : []
+    const programs = Array.isArray(data.programs)
+      ? data.programs
+      : Array.isArray(prev?.programs)
+        ? prev.programs
+        : []
     localStorage.setItem(
       OFFLINE_SNAP_KEY,
       JSON.stringify({
@@ -66,8 +80,8 @@ function saveOfflineSnap(data) {
         sessionLessons: data.sessionLessons || [],
         homework: data.homework,
         overrides: data.overrides,
-        news: data.news,
-        programs: data.programs,
+        news,
+        programs,
       }),
     )
   } catch {
@@ -494,6 +508,10 @@ async function loadFromSupabase() {
     sessionLessons = snap?.sessionLessons || []
   }
 
+  const cachedSnap = loadOfflineSnap()
+  const cachedNews = Array.isArray(cachedSnap?.news) ? cachedSnap.news : []
+  const cachedPrograms = Array.isArray(cachedSnap?.programs) ? cachedSnap.programs : []
+
   return {
     version: DB_VERSION,
     semesterLabel,
@@ -506,6 +524,10 @@ async function loadFromSupabase() {
     sessionLessons,
     homework,
     overrides,
+    // Лента новостей грузится отдельно (refreshNews). Пока ответа нет (медленная
+    // сеть/офлайн), показываем последние сохранённые новости, а не пустоту.
+    news: cachedNews,
+    programs: cachedPrograms,
     audit: [],
     remote: true,
     offline: false,

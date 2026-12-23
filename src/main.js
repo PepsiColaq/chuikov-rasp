@@ -1102,8 +1102,12 @@ window.addEventListener('online', () => scheduleSync('online'))
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   const base = import.meta.env.BASE_URL || '/chuikov-rasp/'
   let swReloadOnce = false
+  // На первой установке контроллера ещё нет: clients.claim() тоже шлёт controllerchange,
+  // но перезагружать свежую страницу не нужно — иначе обрывается загрузка данных.
+  const hadController = !!navigator.serviceWorker.controller
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     // Новый SW взял контроль — один reload, чтобы не сидеть на старом HTML без ассетов
+    if (!hadController) return
     if (swReloadOnce) return
     try {
       if (sessionStorage.getItem('rasp_sw_reload_v91')) return
