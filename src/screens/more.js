@@ -764,6 +764,30 @@ export function renderMoreGroup() {
   ])
   panel.append(body)
 
+  if (!getSession()?.token) {
+    body.replaceChildren(
+      el('h3', { text: 'Моя группа' }),
+      el('p', {
+        className: 'muted',
+        style: 'margin:0 0 12px',
+        text: 'Войдите по коду доступа, чтобы увидеть одногруппников и роли.',
+      }),
+      el('button', {
+        type: 'button',
+        className: 'btn',
+        style: 'width:100%',
+        text: 'Войти',
+        onClick: () => {
+          state.tab = 'more'
+          state.moreScreen = ''
+          state.highlightLogin = true
+          render({ force: true })
+        },
+      }),
+    )
+    return panel
+  }
+
   // Роли: сразу видно, кто староста, кто зам, кто может писать ДЗ.
   const staffHost = el('div', { className: 'card staff-card' }, [
     el('p', { className: 'muted', style: 'margin:0', text: 'Загружаем роли…' }),
@@ -859,6 +883,8 @@ export function renderMoreGroup() {
             : msg || 'Не удалось загрузить список группы.',
         }),
       )
+      // Не оставляем карточку ролей навсегда в состоянии «Загружаем роли…».
+      paintStaffCard(staffHost, [])
     })
 
   return panel

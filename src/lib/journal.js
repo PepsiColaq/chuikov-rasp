@@ -40,7 +40,7 @@ export function canGradeGroup(session, groupId) {
 export async function listStudents(groupId) {
   const session = getSession()
   const rows = await rpc('rasp_list_students', {
-    p_token: session.token,
+    p_token: session?.token,
     p_group_id: groupId,
   })
   return Array.isArray(rows) ? rows : []
@@ -53,7 +53,7 @@ export async function listStudents(groupId) {
 export async function groupmates(groupId) {
   const session = getSession()
   const res = await rpc('rasp_groupmates', {
-    p_token: session.token,
+    p_token: session?.token,
     // У админа и у кода «все группы» в сессии group_id = null, поэтому
     // группу передаём явно — иначе сервер не знает, кого показывать.
     p_group_id: groupId || null,
@@ -78,7 +78,7 @@ export async function groupmates(groupId) {
 export async function setMyContacts({ phone = '', email = '', telegram = '', visible = false } = {}) {
   const session = getSession()
   return rpc('rasp_set_my_contacts', {
-    p_token: session.token,
+    p_token: session?.token,
     p_phone: phone,
     p_email: email,
     p_telegram: telegram,
@@ -89,7 +89,7 @@ export async function setMyContacts({ phone = '', email = '', telegram = '', vis
 export async function addStudent(groupId, fullName) {
   const session = getSession()
   return rpc('rasp_add_student', {
-    p_token: session.token,
+    p_token: session?.token,
     p_group_id: groupId,
     p_full_name: fullName,
   })
@@ -98,7 +98,7 @@ export async function addStudent(groupId, fullName) {
 export async function setStudentCode(studentId, code) {
   const session = getSession()
   return rpc('rasp_set_student_code', {
-    p_token: session.token,
+    p_token: session?.token,
     p_student_id: studentId,
     p_code: code,
   })
@@ -111,7 +111,7 @@ export async function setStudentCode(studentId, code) {
 export async function deleteStudent(studentId) {
   const session = getSession()
   return rpc('rasp_delete_student', {
-    p_token: session.token,
+    p_token: session?.token,
     p_student_id: studentId,
   })
 }
@@ -120,7 +120,7 @@ export async function deleteStudent(studentId) {
 export async function restoreStudent(studentId) {
   const session = getSession()
   return rpc('rasp_set_student_active', {
-    p_token: session.token,
+    p_token: session?.token,
     p_student_id: studentId,
     p_active: true,
   })
@@ -130,7 +130,7 @@ export async function restoreStudent(studentId) {
 export async function listArchivedStudents(groupId) {
   const session = getSession()
   const rows = await rpc('rasp_list_students_archive', {
-    p_token: session.token,
+    p_token: session?.token,
     p_group_id: groupId,
   })
   return Array.isArray(rows) ? rows : []
@@ -139,7 +139,7 @@ export async function listArchivedStudents(groupId) {
 export async function setOwnStudentCode(code) {
   const session = getSession()
   return rpc('rasp_student_set_own_code', {
-    p_token: session.token,
+    p_token: session?.token,
     p_code: code,
   })
 }
@@ -147,7 +147,7 @@ export async function setOwnStudentCode(code) {
 export async function listJournalMarks(groupId, dateStr) {
   const session = getSession()
   const rows = await rpc('rasp_journal_marks', {
-    p_token: session.token,
+    p_token: session?.token,
     p_group_id: groupId,
     p_date: dateStr,
   })
@@ -157,7 +157,7 @@ export async function listJournalMarks(groupId, dateStr) {
 export async function upsertMark(row) {
   const session = getSession()
   return rpc('rasp_upsert_mark', {
-    p_token: session.token,
+    p_token: session?.token,
     p_student_id: row.studentId,
     p_date: row.date,
     p_lesson_id: row.lessonId || '',
@@ -187,7 +187,7 @@ export const GRADE_KINDS = [
 export async function listLessonGrades(groupId, date, start, end) {
   const session = getSession()
   const rows = await rpc('rasp_lesson_grades', {
-    p_token: session.token,
+    p_token: session?.token,
     p_group_id: groupId,
     p_date: date,
     p_start: start,
@@ -199,7 +199,7 @@ export async function listLessonGrades(groupId, date, start, end) {
 export async function addGrade(row) {
   const session = getSession()
   return rpc('rasp_add_grade', {
-    p_token: session.token,
+    p_token: session?.token,
     p_student_id: row.studentId,
     p_date: row.date,
     p_lesson_id: row.lessonId || '',
@@ -215,7 +215,7 @@ export async function addGrade(row) {
 export async function deleteGrade(gradeId) {
   const session = getSession()
   return rpc('rasp_delete_grade', {
-    p_token: session.token,
+    p_token: session?.token,
     p_grade_id: gradeId,
   })
 }
@@ -227,7 +227,7 @@ export async function getFormationDay(groupId, date) {
   const session = getSession()
   if (!session?.token) return { cancelled: false, note: '', canEdit: false, marks: [] }
   const data = await rpc('rasp_formation_day', {
-    p_token: session.token,
+    p_token: session?.token,
     p_group_id: groupId,
     p_date: date,
   })
@@ -243,7 +243,7 @@ export async function getFormationDay(groupId, date) {
 export async function setFormationCancelled(groupId, date, cancelled, note = '') {
   const session = getSession()
   return rpc('rasp_set_formation_cancelled', {
-    p_token: session.token,
+    p_token: session?.token,
     p_group_id: groupId,
     p_date: date,
     p_cancelled: !!cancelled,
@@ -254,7 +254,7 @@ export async function setFormationCancelled(groupId, date, cancelled, note = '')
 export async function setFormationMark(studentId, date, attendance, comment = '') {
   const session = getSession()
   return rpc('rasp_set_formation_mark', {
-    p_token: session.token,
+    p_token: session?.token,
     p_student_id: studentId,
     p_date: date,
     p_attendance: attendance || '',
@@ -273,7 +273,7 @@ export async function formationAutofill(groupId, date) {
   if (!session?.token) return { filled: 0, skipped: 'no_session' }
   try {
     const data = await rpc('rasp_formation_autofill', {
-      p_token: session.token,
+      p_token: session?.token,
       p_group_id: groupId,
       p_date: date,
     })
@@ -287,7 +287,7 @@ export async function formationAutofill(groupId, date) {
 
 export async function listMyMarks() {
   const session = getSession()
-  const rows = await rpc('rasp_my_marks', { p_token: session.token })
+  const rows = await rpc('rasp_my_marks', { p_token: session?.token })
   return Array.isArray(rows) ? rows : []
 }
 
@@ -296,7 +296,7 @@ export async function listMyMarks() {
 /** { me, deputyLimit, deputies, hwEditors } — кто я и кого назначили. */
 export async function staffList(groupId) {
   const session = getSession()
-  const data = await rpc('rasp_staff_list', { p_token: session.token, p_group_id: groupId })
+  const data = await rpc('rasp_staff_list', { p_token: session?.token, p_group_id: groupId })
   const payload = data || {}
   return {
     me: String(payload.me || 'student'),
@@ -311,7 +311,7 @@ export async function staffList(groupId) {
 export async function staffSet(groupId, studentId, kind, on = true) {
   const session = getSession()
   const data = await rpc('rasp_staff_set', {
-    p_token: session.token,
+    p_token: session?.token,
     p_group_id: groupId,
     p_student_id: studentId,
     p_kind: kind,
@@ -332,7 +332,7 @@ export async function staffSet(groupId, studentId, kind, on = true) {
 export async function setStudentRole(studentId, role) {
   const session = getSession()
   return rpc('rasp_set_student_role', {
-    p_token: session.token,
+    p_token: session?.token,
     p_student_id: studentId,
     p_role: role,
   })
@@ -341,7 +341,7 @@ export async function setStudentRole(studentId, role) {
 /** { main: 'Имя', extra: [{ id, label, code, active, createdAt }] } */
 export async function listAdmins() {
   const session = getSession()
-  const data = await rpc('rasp_list_admins', { p_token: session.token })
+  const data = await rpc('rasp_list_admins', { p_token: session?.token })
   const payload = data || {}
   return {
     main: payload.main || 'Админ',
@@ -352,7 +352,7 @@ export async function listAdmins() {
 export async function addAdmin(code, label) {
   const session = getSession()
   return rpc('rasp_add_admin', {
-    p_token: session.token,
+    p_token: session?.token,
     p_code: code,
     p_label: label,
   })
@@ -361,7 +361,7 @@ export async function addAdmin(code, label) {
 export async function revokeAdmin(adminId) {
   const session = getSession()
   return rpc('rasp_revoke_admin', {
-    p_token: session.token,
+    p_token: session?.token,
     p_admin_id: adminId,
   })
 }
@@ -371,7 +371,7 @@ export async function revokeAdmin(adminId) {
 /** [{ id, groupId, groupName, label, code, active, createdAt }] */
 export async function curatorsList() {
   const session = getSession()
-  const rows = await rpc('rasp_curators_list', { p_token: session.token })
+  const rows = await rpc('rasp_curators_list', { p_token: session?.token })
   return Array.isArray(rows) ? rows : []
 }
 
@@ -379,7 +379,7 @@ export async function curatorsList() {
 export async function curatorCreate(groupId, label, code) {
   const session = getSession()
   return rpc('rasp_curator_create', {
-    p_token: session.token,
+    p_token: session?.token,
     p_group_id: groupId || null,
     p_label: label,
     p_code: code,
@@ -388,14 +388,14 @@ export async function curatorCreate(groupId, label, code) {
 
 export async function curatorRevoke(id) {
   const session = getSession()
-  return rpc('rasp_curator_revoke', { p_token: session.token, p_id: id })
+  return rpc('rasp_curator_revoke', { p_token: session?.token, p_id: id })
 }
 
 /** Назначить студента старостой группы (куратор или админ). */
 export async function setStarosta(groupId, studentId) {
   const session = getSession()
   return rpc('rasp_set_starosta', {
-    p_token: session.token,
+    p_token: session?.token,
     p_group_id: groupId,
     p_student_id: studentId,
   })
