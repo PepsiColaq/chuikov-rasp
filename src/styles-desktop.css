@@ -188,3 +188,32 @@
     border-color: var(--accent);
   }
 }
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  #app.app-tabs > .nav { padding: 28px 14px; background: var(--surface); }
+  #app.app-tabs > .topbar { display: flex; align-items: center; gap: 14px; }
+  .topbar .school-mark { display: block; width: 48px; height: 48px; border-radius: 50%; }
+  .topbar .topbar-left { flex: 1; }
+  .topbar .group-title-btn { display: flex; align-items: center; gap: 7px; }
+  .topbar .group-title-btn .app-icon { display: block; color: var(--muted); }
+  .topbar .mobile-theme { display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid var(--line); border-radius: 50%; background: var(--bg); color: var(--ink); }
+  html[data-theme=dark] .topbar .mobile-theme > svg:first-child,
+  html[data-theme=light] .topbar .mobile-theme > svg:last-child { display: block; }
+  .home-panel { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 28px; padding-top: 30px; }
+  .home-panel .home-hero { border-radius: 20px; }
+  .home-panel .home-hero-img { aspect-ratio: 16 / 11; }
+  .home-shortcuts .home-now { display: none; }
+  .home-shortcuts .mobile-agenda { display: block; margin-bottom: 8px; }
+  .mobile-agenda .screen-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .mobile-agenda .screen-head h2 { margin: 0; font-size: 1.25rem; }
+  .mobile-agenda .screen-head > span { color: var(--muted); font-size: .86rem; }
+  .mobile-agenda .app-icon, .home-tile .app-icon { display: block; }
+  .home-shortcuts .home-tile { min-height: 82px; padding: 12px 14px; border-radius: 16px; }
+  .home-shortcuts .tile-symbol { display: block; color: var(--accent); margin-bottom: 4px; }
+  .home-shortcuts .home-tile-title { color: var(--ink); }
+  .home-shortcuts .home-tile-sub { font-size: .77rem; }
+  .tab-pane[data-tab=schedule] .lesson { border-radius: 16px; padding: 15px 17px; }
+  .tab-pane[data-tab=schedule] .days button strong { display: block; font-size: 1rem; }
+  .tab-pane[data-tab=schedule] .days button { border-radius: 12px; }
+  .tab-pane[data-tab=schedule] .screen-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .tab-pane[data-tab=schedule] .screen-head h2 { margin: 0; }
+}
