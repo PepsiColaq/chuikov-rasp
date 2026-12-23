@@ -1,0 +1,151 @@
+/* The touch layout continues to use the bottom navigation. */
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  html #app.app-tabs {
+    --sidebar-width: 212px;
+    position: relative;
+    max-width: 1520px;
+    padding: 0 0 0 var(--sidebar-width);
+  }
+
+  #app.app-tabs > .nav {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--sidebar-width);
+    box-sizing: border-box;
+    transform: none;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+    overflow-y: auto;
+    border: 0;
+    border-right: 1px solid var(--line);
+    padding: 24px 12px;
+    box-shadow: none;
+  }
+
+  #app.app-tabs > .nav button {
+    flex-direction: row;
+    gap: 12px;
+    min-height: 46px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 0.9rem;
+    text-align: left;
+  }
+
+  #app.app-tabs > .nav button:is(:hover, .active) {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  #app.app-tabs > .nav button.active::after {
+    inset: 12px auto 12px 0;
+    width: 3px;
+    height: auto;
+    transform: none;
+  }
+
+  #app.app-tabs > .topbar {
+    padding: 20px 28px 16px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  #app.app-tabs :is(.tab-pane, .nav) :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .tab-pane[data-tab='schedule'] > .tab-pane-inner {
+    max-width: 1200px;
+    margin-inline: auto;
+    padding: 20px 24px 0;
+  }
+
+  .tab-pane[data-tab='schedule'] > .tab-pane-inner:has(> .is-grid) {
+    display: grid;
+    grid-template-columns: minmax(295px, 0.9fr) minmax(0, 1.4fr);
+    gap: 22px;
+    align-items: start;
+  }
+
+  .tab-pane[data-tab='schedule'] .week-block {
+    margin: 0;
+    padding-inline: 0;
+  }
+
+  .tab-pane[data-tab='schedule'] .sched-view-bar {
+    padding-inline: 0;
+  }
+
+  .tab-pane[data-tab='schedule'] .sched-view-toggle {
+    max-width: 480px;
+  }
+
+  .tab-pane[data-tab='schedule'] .cal-card {
+    width: auto;
+    max-width: none;
+    margin-inline: 0;
+  }
+
+  .tab-pane[data-tab='schedule'] .cal-cell {
+    min-height: 37px;
+    aspect-ratio: auto;
+  }
+
+  .tab-pane[data-tab='schedule'] .panel {
+    box-sizing: border-box;
+  }
+
+  .tab-pane[data-tab='schedule'] .is-grid + .panel {
+    max-width: none;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+  }
+
+  .tab-pane[data-tab='schedule'] .is-grid + .panel > .muted:first-child {
+    margin-top: 0;
+    color: var(--text);
+    font-size: 1.05rem;
+    font-weight: 650;
+  }
+
+  .tab-pane[data-tab='schedule'] .lesson-time {
+    font-variant-numeric: tabular-nums;
+    font-weight: 650;
+  }
+
+  .home-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 14px 20px;
+    align-items: start;
+    max-width: 1200px;
+    margin-inline: auto;
+    padding-top: 20px;
+  }
+
+  .home-panel > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  .home-panel > .home-now {
+    grid-area: 2 / 2;
+  }
+
+  .home-panel:has(> .home-now) > .home-hero {
+    grid-area: 2 / 1;
+  }
+
+  .home-panel .home-hero-img {
+    aspect-ratio: 16 / 9;
+  }
+
+  .home-panel > .home-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

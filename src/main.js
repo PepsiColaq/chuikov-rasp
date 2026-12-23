@@ -1,6 +1,7 @@
 import './styles.css'
 import './styles-v150.css'
 import './styles-compare-session.css'
+import './styles-desktop.css'
 import { el } from './lib/security.js'
 import { breakMinutes, DAY_NAMES, DAY_SHORT } from './data/seed.js'
 import {
@@ -1142,7 +1143,7 @@ if ('serviceWorker' in navigator) {
     location.reload()
   })
   navigator.serviceWorker
-    .register(`${base}sw.js?v=181`, { scope: base })
+    .register(`${base}sw.js?v=182`, { scope: base })
     .then((reg) => {
       reg.update().catch(() => {})
       // Сбросить флаг после успешной загрузки нового билда
