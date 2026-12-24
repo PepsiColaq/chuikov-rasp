@@ -8,6 +8,7 @@ import { SELECTED_GROUP_KEY, applyTheme, state, toggleTheme } from '../lib/app-s
 import { renderAdminFreeRooms, renderAdminPanel, renderLegalDoc, renderOverridesTab } from './admin.js'
 import { icon, mobileLayout } from '../lib/mobile-ui.js'
 import { wireNavDrag } from '../app/button-gestures.js'
+import { getPersonalSnowEnabled, personalSnowStatus, setPersonalSnowEnabled } from '../app/winter-snow.js'
 import { marksSummary, summarizeMarks } from '../lib/diary.js'
 import { MORE_UI_V2, NAV_ICONS, NAV_WITH_ICONS, PROFILE_AVATARS, ROLE_LABEL } from '../lib/constants.js'
 import { flash, hapticTap, motionOk, paintFlashSlot, showToast } from '../lib/ui-feedback.js'
@@ -935,6 +936,7 @@ export function renderMoreV2() {
       sub: isDark ? 'Тёмная · сменить' : 'Светлая · сменить',
       onClick: toggleTheme,
     }),
+    renderPersonalWinterSnowControl(),
     moreSettingsRow({
       icon: 'list',
       title: 'Сменить группу',
@@ -1286,6 +1288,7 @@ export function renderMoreClassic() {
           render()
         },
       }),
+      renderPersonalWinterSnowControl(),
     ]),
     el('div', { className: 'card' }, [
       el('h3', { text: 'Сменить группу' }),
@@ -1630,6 +1633,27 @@ export function renderClosedGate() {
   panel.append(el('div', { id: 'flash-slot' }))
   paintFlashSlot()
   return panel
+}
+
+function renderPersonalWinterSnowControl() {
+  const global = getAppSettings().winterSnowEnabled === true
+  return el('button', {
+    type: 'button', role: 'switch', 'aria-checked': String(getPersonalSnowEnabled()),
+    className: 'more-row winter-snow-setting winter-snow-personal',
+    hidden: !global,
+    'aria-label': 'Снег на моём устройстве',
+    onClick: () => {
+      hapticTap()
+      setPersonalSnowEnabled(!getPersonalSnowEnabled(), getAppSettings().winterSnowEnabled === true)
+    },
+  }, [
+    el('span', { className: 'more-row-ico' }, [icon('snowflake', 22)]),
+    el('span', { className: 'more-row-text' }, [
+      el('span', { className: 'more-row-title', text: 'Снег на моём устройстве' }),
+      el('span', { className: 'more-row-sub winter-snow-personal-status', text: personalSnowStatus(global) }),
+    ]),
+    el('span', { className: 'winter-snow-switch', 'aria-hidden': 'true' }),
+  ])
 }
 
 function renderWinterSnowControl() {
