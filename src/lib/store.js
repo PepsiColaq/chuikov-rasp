@@ -66,6 +66,7 @@ function saveOfflineSnap(data) {
         semesterLabel: data.semesterLabel,
         siteEnabled: data.siteEnabled !== false,
         closedMessage: data.closedMessage || '',
+        winterSnowEnabled: data.winterSnowEnabled === true,
         homeNoLessonsText: data.homeNoLessonsText || '',
         homeNoLessonsUntil: data.homeNoLessonsUntil || '',
         formationAutofill: !!data.formationAutofill,
@@ -98,6 +99,7 @@ function loadOfflineSnap() {
       semesterLabel: raw.semesterLabel || '',
       siteEnabled: raw.siteEnabled !== false,
       closedMessage: raw.closedMessage || '',
+      winterSnowEnabled: raw.winterSnowEnabled === true,
       homeNoLessonsText: raw.homeNoLessonsText || '',
       homeNoLessonsUntil: raw.homeNoLessonsUntil || '',
       formationAutofill: !!raw.formationAutofill,
@@ -127,6 +129,7 @@ function loadOfflineSnap() {
 }
 
 const DEFAULT_SETTINGS = {
+  winterSnowEnabled: false,
   homeNoLessonsText: '',
   homeNoLessonsUntil: '',
   formationAutofill: false,
@@ -162,6 +165,8 @@ function pickMeta(meta, camel, lower, fallback) {
 function settingsFromMeta(meta, base = DEFAULT_SETTINGS) {
   const out = { ...base }
   if (!meta) return out
+  const snow = pickMeta(meta, 'winterSnowEnabled', 'wintersnowenabled', out.winterSnowEnabled)
+  out.winterSnowEnabled = snow === true || snow === 'true'
   const text = pickMeta(meta, 'homeNoLessonsText', 'homenolessonstext', out.homeNoLessonsText)
   out.homeNoLessonsText = typeof text === 'string' ? text : ''
   const until = pickMeta(meta, 'homeNoLessonsUntil', 'homenolessonsuntil', out.homeNoLessonsUntil)
@@ -361,6 +366,7 @@ function buildLocalSeed() {
     // Admin code never shipped for offline brute-force; remote login uses server.
     adminCodeHash: '',
     siteEnabled: true,
+    winterSnowEnabled: false,
     closedMessage: '',
     homeNoLessonsText: '',
     homeNoLessonsUntil: '',
@@ -413,6 +419,7 @@ async function loadFromSupabase() {
       if (typeof snap.siteEnabled === 'boolean') siteEnabled = snap.siteEnabled !== false
       settings = settingsFromMeta(
         {
+          winterSnowEnabled: snap.winterSnowEnabled,
           homeNoLessonsText: snap.homeNoLessonsText,
           homeNoLessonsUntil: snap.homeNoLessonsUntil,
           formationAutofill: snap.formationAutofill,
@@ -570,6 +577,7 @@ function baseFromSeedAndSnap() {
   const siteEnabled = snap ? snap.siteEnabled !== false : true
   const settings = settingsFromMeta(
     {
+      winterSnowEnabled: snap?.winterSnowEnabled ?? seed.winterSnowEnabled,
       homeNoLessonsText: snap?.homeNoLessonsText ?? seed.homeNoLessonsText,
       homeNoLessonsUntil: snap?.homeNoLessonsUntil ?? seed.homeNoLessonsUntil,
       formationAutofill: snap?.formationAutofill ?? seed.formationAutofill,

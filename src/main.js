@@ -163,6 +163,10 @@ import { applyAutoSessionView } from './app/auto-session-view.js'
 import { programsLoaded } from './app/programs-cache.js'
 import { tabSwitchShieldActive } from './app/tab-shield.js'
 import { captureFocus, restoreFocus } from './lib/dom-stable.js'
+import { installLongPressButtons } from './app/button-gestures.js'
+import { syncWinterSnow } from './app/winter-snow.js'
+
+installLongPressButtons(document)
 
 // Отдаём вынесенным модулям функции ядра.
 // Список собирается автоматически: берутся ровно те имена, которые модули
@@ -401,6 +405,7 @@ window.addEventListener(
 )
 
 function render(opts = {}) {
+  syncWinterSnow(getAppSettings().winterSnowEnabled)
   const force = !!opts.force
   const root = document.getElementById('app')
   if (!root) return
@@ -707,6 +712,7 @@ async function boot() {
     const prev = isSiteEnabled()
     refreshSiteGate()
       .then((open) => {
+        syncWinterSnow(getAppSettings().winterSnowEnabled)
         if (prev === open) return
         // Смена статуса — это смена всего экрана (заглушка ⇄ приложение),
         // поэтому полный render здесь неизбежен. Но если человек печатает,

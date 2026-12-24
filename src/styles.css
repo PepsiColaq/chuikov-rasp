@@ -2812,6 +2812,13 @@ html.ui-motion .tab-stage.tab-leave-right {
 }
 
 /* ==== Отклик на нажатия (микро-вдавливание) ==== */
+/* App buttons behave like controls, not selectable document text. */
+#app :is(button, [role="button"]), #app :is(button, [role="button"]) * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
 html.ui-motion .nav button,
 html.ui-motion .days button,
 html.ui-motion .week-nav-btn,
@@ -5609,3 +5616,33 @@ html[data-theme='dark'] .home-feed-due.is-overdue {
   animation-duration: 260ms;
   animation-timing-function: ease-in-out;
 }
+
+/* Winter ambience: touch-transparent, sparse and slow, on the compositor. */
+.winter-snow { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 8; contain: layout paint style; color: #6899d4; }
+html[data-theme='dark'] .winter-snow { color: #d3e6ff; }
+.winter-flake { position: absolute; top: 0; left: var(--flake-x); width: var(--flake-size); height: var(--flake-size); opacity: 0; animation: ambient-snow var(--flake-duration) var(--flake-delay) linear infinite; }
+.winter-flake .app-icon { display: block; stroke-width: 1.9; }
+.winter-flake-dot { border-radius: 100%; background: currentColor; }
+.winter-snow.is-snow-paused .winter-flake { animation-play-state: paused; }
+@keyframes ambient-snow {
+  0% { opacity: 0; transform: translate3d(0,-5vh,0) rotate(-12deg); }
+  8% { opacity: var(--flake-opacity); }
+  40% { transform: translate3d(calc(var(--flake-drift) * .55),40vh,0) rotate(12deg); }
+  72% { transform: translate3d(calc(var(--flake-drift) * -.23),72vh,0) rotate(-8deg); }
+  92% { opacity: var(--flake-opacity); }
+  100% { opacity: 0; transform: translate3d(var(--flake-drift),105vh,0) rotate(18deg); }
+}
+@media (max-width: 1023px) { .winter-flake:nth-child(n+19) { display: none; } }
+@media (prefers-reduced-motion: reduce) { .winter-snow { display: none; } }
+html:not(.ui-motion) .winter-snow { display: none; }
+.winter-snow-card { padding: 8px 12px; }
+.winter-snow-setting { border: 0; background: transparent; color: var(--ink); width: 100%; min-height: 56px; padding: 5px 0; display: flex; align-items: center; gap: 12px; text-align: left; }
+.winter-snow-setting-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 14px; background: var(--accent-soft); color: var(--accent); flex: 0 0 auto; }
+.winter-snow-setting-copy { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.winter-snow-setting-copy strong { font-size: 15px; font-weight: 650; }
+.winter-snow-status { color: var(--muted); font-size: 12px; }
+.winter-snow-switch { display: block; position: relative; width: 44px; height: 26px; border-radius: 18px; background: var(--line); flex: 0 0 auto; transition: background-color .22s ease; }
+.winter-snow-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px #0002; transition: transform .24s cubic-bezier(.25,.46,.45,.94); }
+.winter-snow-setting[aria-checked='true'] .winter-snow-switch { background: var(--accent); }
+.winter-snow-setting[aria-checked='true'] .winter-snow-switch::after { transform: translateX(18px); }
+.winter-snow-setting:disabled { opacity: .6; }

@@ -6,14 +6,15 @@
 
 import { SELECTED_GROUP_KEY, applyTheme, state, toggleTheme } from '../lib/app-state.js'
 import { renderAdminFreeRooms, renderAdminPanel, renderLegalDoc, renderOverridesTab } from './admin.js'
-import { icon } from '../lib/mobile-ui.js'
+import { icon, mobileLayout } from '../lib/mobile-ui.js'
+import { wireNavDrag } from '../app/button-gestures.js'
 import { marksSummary, summarizeMarks } from '../lib/diary.js'
 import { MORE_UI_V2, NAV_ICONS, NAV_WITH_ICONS, PROFILE_AVATARS, ROLE_LABEL } from '../lib/constants.js'
 import { flash, hapticTap, motionOk, paintFlashSlot, showToast } from '../lib/ui-feedback.js'
 import { isIosDevice, isStandaloneApp, renderInstallCard, setInstallHelpOpen, tryNativeInstall } from '../lib/install.js'
 import { el } from '../lib/security.js'
-import { groupmates, listMyMarks, setMyContacts, setOwnStudentCode, setStudentRole, staffList, staffSet } from '../lib/journal.js'
-import { canCompareGroups, canCompareSession, canUseFreeRooms, clearProfileAvatar, getClosedMessage, getGroup, getLocalBanReason, getSession, isLocalDeviceBanned, isRemoteMode, listGroups, loginWithCode, logout, sessionLessonsForGroup, uploadProfileAvatar } from '../lib/store.js'
+import { groupmates, listMyMarks, hasPersonalDiary, setMyContacts, setOwnStudentCode, setStudentRole, staffList, staffSet } from '../lib/journal.js'
+import { canCompareGroups, canCompareSession, canUseFreeRooms, clearProfileAvatar, getClosedMessage, getAppSettings, setAppSettings, getGroup, getLocalBanReason, getSession, isLocalDeviceBanned, isRemoteMode, listGroups, loginWithCode, logout, sessionLessonsForGroup, uploadProfileAvatar } from '../lib/store.js'
 import { renderStudentsScreen } from '../journal-ui.js'
 import { checkConnectivity } from '../lib/supabase.js'
 import { hub } from '../app/hub.js'
@@ -119,9 +120,7 @@ export function renderCabinetCard(session) {
   if (!session || session.role === 'admin') return null
   // Дневник есть только у реального студента: его id начинается с 'st_',
   // у кода старосты группы в codeId лежит 'gc_…' — там сводки нет.
-  const isStudent =
-    session.role === 'student' || String(session.codeId || '').startsWith('st_')
-  if (!isStudent) return null
+  if (!hasPersonalDiary(session)) return null
 
   const box = el('div', { className: 'card cabinet-card' })
   const body = el('div', { className: 'cabinet-body', text: 'Считаем…' })
@@ -149,6 +148,7 @@ export function renderCabinetCard(session) {
             state.gradesMode = 'current'
             state.studyMode = 'grades'
             gotoTab('grades', { animate: true })
+            requestAnimationFrame(() => document.querySelector('[data-tab="grades"] .journal-personal-head')?.scrollIntoView?.({ block: 'start', behavior: motionOk() ? 'smooth' : 'auto' }))
           },
         }, [icon('grades', 18), 'Открыть дневник', icon('next', 17)]),
       )
@@ -1223,7 +1223,7 @@ export function renderMoreV2() {
     )
   }
 
-  if (session?.role === 'admin') panel.append(renderAdminPanel())
+  if (session?.role === 'admin') panel.append(renderWinterSnowControl(), renderAdminPanel())
 
   panel.append(
     el('div', { className: 'more-legal' }, [
@@ -1487,7 +1487,7 @@ export function renderMoreClassic() {
     )
   }
 
-  if (session?.role === 'admin') panel.append(renderAdminPanel())
+  if (session?.role === 'admin') panel.append(renderWinterSnowControl(), renderAdminPanel())
 
   panel.append(renderInstallCard())
 
@@ -1632,6 +1632,36 @@ export function renderClosedGate() {
   return panel
 }
 
+function renderWinterSnowControl() {
+  const active = getAppSettings().winterSnowEnabled === true
+  const button = el('button', {
+    type: 'button', role: 'switch', 'aria-checked': String(active), className: 'winter-snow-setting',
+    onClick: async () => {
+      if (button.disabled) return
+      const next = !getAppSettings().winterSnowEnabled
+      button.disabled = true
+      try {
+        const saved = await setAppSettings({ winterSnowEnabled: next })
+        if (saved.winterSnowEnabled !== next) throw new Error('Настройка на сервере не сохранилась')
+        flash(next ? 'Включён для всех' : 'Выключен для всех')
+        render({ force: true })
+      } catch (error) {
+        flash(error.message, true)
+      } finally {
+        button.disabled = false
+      }
+    },
+  }, [
+    el('span', { className: 'winter-snow-setting-icon' }, [icon('snowflake', 22)]),
+    el('span', { className: 'winter-snow-setting-copy' }, [
+      el('strong', { text: 'Снег на сайте' }),
+      el('span', { className: 'winter-snow-status', text: active ? 'Включён для всех' : 'Выключен для всех' }),
+    ]),
+    el('span', { className: 'winter-snow-switch', 'aria-hidden': 'true' }),
+  ])
+  return el('div', { className: 'card winter-snow-card' }, [button])
+}
+
 export function renderNav() {
   const items = [
     { id: 'home', label: 'Главная' },
@@ -1640,7 +1670,7 @@ export function renderNav() {
     { id: 'teachers', label: 'Справочник' },
     { id: 'more', label: 'Профиль' },
   ]
-  return el(
+  const nav = el(
     'nav',
     { className: NAV_WITH_ICONS ? 'nav nav-with-icons' : 'nav' },
     items.map((item) => {
@@ -1663,6 +1693,8 @@ export function renderNav() {
       return btn
     }),
   )
+  if (NAV_WITH_ICONS) wireNavDrag(nav, mobileLayout)
+  return nav
 }
 
 /**

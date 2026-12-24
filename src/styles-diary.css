@@ -263,3 +263,45 @@ html[data-theme=dark] .subject-list .grade-3 { --score-color: #f9c673; }
   .subject-name { font-size: 16px; }
   .subject-avg { font-size: 19px; }
 }
+
+.journal-editor { display:grid; gap:12px; margin-bottom:18px; }
+.journal-editor-header { display:grid; gap:14px; padding:15px; margin:0; border-radius:var(--radius); }
+.journal-editor-title { display:flex; align-items:center; gap:10px; min-width:0; }
+.journal-editor-icon { display:grid; place-items:center; flex:0 0 auto; width:42px; height:42px; border-radius:14px; color:var(--accent); background:var(--accent-soft); }
+.journal-editor-titlecopy { flex:1; min-width:0; }
+.journal-editor-titlecopy h3 { margin:0 0 3px; font-size:17px; line-height:1.2; }
+.journal-editor-titlecopy .muted { font-size:13px; }
+.journal-today { display:flex; align-items:center; justify-content:center; gap:4px; background:var(--accent-soft); color:var(--accent); border:0; border-radius:10px; min-height:40px; padding:6px 9px; font-size:12px; font-weight:650; white-space:nowrap; }
+.journal-week-controls { display:grid; grid-template-columns:40px 1fr 40px; align-items:center; gap:8px; text-align:center; }
+.journal-week-controls strong { font-size:15px; font-weight:640; }
+.journal-week-arrow { display:grid; place-items:center; width:40px; height:40px; border-radius:11px; background:var(--surface); border:1px solid var(--line); color:var(--ink); }
+.journal-week-arrow:disabled { opacity:.4; }
+.journal-editor .journal-date-strip { display:grid; gap:5px; margin:0; }
+.journal-day-chip { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-height:52px; min-width:0; border:1px solid var(--line); background:var(--surface); border-radius:12px; color:var(--muted); font-size:11px; padding:5px 1px; }
+.journal-day-chip strong { color:var(--ink); font-size:16px; font-weight:680; }
+.journal-day-chip[aria-current='date']:not(.active) { border-color:var(--accent); }
+.journal-day-chip.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+.journal-day-chip.active strong { color:inherit; }
+html[data-theme='dark'] .journal-day-chip.active { color:#12151a; }
+.journal-editor-list-head { display:flex; align-items:center; justify-content:space-between; padding:2px 3px 0; gap:10px; }
+.journal-editor-list-head h3, .journal-personal-head h3 { margin:0 0 4px; font-size:19px; font-weight:700; letter-spacing:-.02em; }
+.journal-editor-list-head p, .journal-personal-head p { margin:0; font-size:13px; }
+.journal-count { color:var(--accent); background:var(--accent-soft); border-radius:10px; padding:6px 10px; font-size:12px; font-weight:650; white-space:nowrap; }
+.journal-lesson-list { display:grid; gap:8px; }
+.journal-editor-tip { font-size:12px; margin:0 3px 2px; }
+.journal-pick-modern.card { border:1px solid var(--line); margin:0; padding:13px 12px; min-height:84px; background:var(--surface); box-shadow:var(--shadow); gap:10px; border-radius:16px; }
+.journal-pick-modern .journal-pick-n { width:32px; height:32px; border-radius:11px; }
+.journal-pick-modern .journal-pick-main { gap:5px; }
+.journal-pick-modern .journal-pick-main strong { font-size:15px; line-height:1.35; overflow-wrap:anywhere; }
+.journal-pick-meta { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; color:var(--muted); font-size:12px; }
+.journal-pick-time { display:inline-flex; align-items:center; gap:5px; color:var(--accent); font-weight:620; }
+.journal-pick-teacher { font-size:12px; line-height:1.35; }
+.journal-pick-modern .journal-pick-go { display:flex; flex:none; color:var(--muted); }
+.journal-editor-empty { display:grid; justify-items:center; gap:8px; text-align:center; padding:24px 12px; margin:0; }
+.journal-editor-empty .app-icon { color:var(--accent); }
+.journal-editor-empty p { margin:0; font-size:13px; }
+.journal-personal-head { margin:23px 3px 10px; }
+@media(prefers-reduced-motion:no-preference) {
+  html.ui-motion :is(.journal-day-chip,.journal-week-arrow,.journal-today,.journal-pick-modern) { transition:background-color .2s ease,border-color .2s ease,color .2s ease,transform .15s ease; }
+  html.ui-motion :is(.journal-day-chip,.journal-week-arrow,.journal-today,.journal-pick-modern):active { transform:scale(.97); }
+}

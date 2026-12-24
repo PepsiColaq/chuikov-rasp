@@ -1529,6 +1529,38 @@ export function renderSessionList() {
  * Клик по дню выбирает эту дату: пары под сеткой сразу показывают её,
  * вид остаётся «Сетка» — календарь не исчезает из-под пальца.
  */
+// Keep the month header steady while the actual grid pages horizontally.
+function animateCalendarMonth(oldGrid, oldHeight, delta) {
+  if (!motionOk()) return
+  const card = document.querySelector('.tab-pane[data-tab="schedule"] .cal-card')
+  const stage = card?.querySelector('.cal-month-stage')
+  const incoming = stage?.querySelector('.cal-grid')
+  if (!stage || !incoming) return
+  const arrow = card.querySelectorAll('.cal-head .cal-nav')[delta > 0 ? 1 : 0]
+  arrow?.classList.add('cal-arrow-hit')
+  window.setTimeout(() => arrow?.classList.remove('cal-arrow-hit'), 250)
+  const newHeight = incoming.offsetHeight
+  if (!oldGrid || !oldHeight || !newHeight) return
+  oldGrid.classList.remove('cal-month-enter')
+  oldGrid.classList.add('cal-month-out')
+  oldGrid.setAttribute('aria-hidden', 'true')
+  oldGrid.inert = true
+  oldGrid.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'))
+  stage.style.height = oldHeight + 'px'
+  stage.classList.add('is-month-sliding', delta > 0 ? 'month-next' : 'month-prev')
+  incoming.classList.add('cal-month-enter')
+  stage.append(oldGrid)
+  void stage.offsetHeight
+  stage.style.height = newHeight + 'px'
+  const done = () => {
+    oldGrid.remove()
+    incoming.classList.remove('cal-month-enter')
+    stage.classList.remove('is-month-sliding', 'month-next', 'month-prev')
+    stage.style.removeProperty('height')
+  }
+  window.setTimeout(done, 400)
+}
+
 export function renderMonthCalendar() {
   const group = getGroup(state.groupId)
   if (!group) return null
@@ -1556,6 +1588,12 @@ export function renderMonthCalendar() {
   const firstDow = (new Date(year, month, 1).getDay() + 6) % 7
   const daysInMonth = new Date(year, month + 1, 0).getDate()
   const hasSat = getLessons(group.id, 6).length > 0
+  const waves = sessionWavesForGroup(group.id)
+  const winterGaps = waves.slice(1).map((next, i) => ({ prev: waves[i], next })).filter(({ prev, next }) =>
+    prev.end.slice(5, 7) === '12' && next.start.slice(5, 7) === '01' &&
+    Number(next.start.slice(0, 4)) === Number(prev.end.slice(0, 4)) + 1
+  )
+  let hasWinterBreak = false
 
   const attendance = state.calShowAttendance ? attendanceSnapshot() : new Map()
   // Слева от месяца — от какой недели считать сдвиг. Считаем один раз:
@@ -1574,6 +1612,8 @@ export function renderMonthCalendar() {
     // Сессия может стоять и в субботу — приоритет у конкретной даты.
     const dayLessons = lessonsForDate(group.id, iso)
     const hasSession = dayLessons.some((l) => l.session)
+    const isWinterBreak = !dayLessons.length && winterGaps.some(({ prev, next }) => iso > prev.end && iso < next.start)
+    if (isWinterBreak) hasWinterBreak = true
     const isWeekend = !hasSession && (dow === 7 || (dow === 6 && !hasSat))
 
     // Явка: заливка — был, кольцо — в этот день только пропуски.
@@ -1595,6 +1635,7 @@ export function renderMonthCalendar() {
       selected ? 'is-selected' : '',
       isWeekend ? 'is-weekend' : '',
       hasSession ? 'is-session' : '',
+      isWinterBreak ? 'is-winter-break' : '',
       dayLessons.length ? 'has-lessons' : '',
       attended ? 'is-attended' : '',
       skipped ? 'is-skipped' : '',
@@ -1611,7 +1652,8 @@ export function renderMonthCalendar() {
           'aria-pressed': String(selected),
           'aria-current': isToday ? 'date' : null,
           'aria-disabled': String(isWeekend),
-          title: att ? `${formatDateRu(iso)} · ${attended ? 'был' : 'пропуск'}` : formatDateRu(iso),
+          'aria-label': isWinterBreak ? `${formatDateRu(iso)}: Зимние каникулы` : null,
+          title: isWinterBreak ? 'Зимние каникулы' : att ? `${formatDateRu(iso)} · ${attended ? 'был' : 'пропуск'}` : formatDateRu(iso),
           onClick: () => {
             if (isWeekend || selected) return
             hapticTap()
@@ -1630,11 +1672,13 @@ export function renderMonthCalendar() {
         },
         [
           el('span', { className: 'cal-day', text: String(d) }),
-          el('span', { className: 'cal-dots' }, [
-            dayLessons.length ? el('span', { className: 'cal-dot' }) : null,
-            attended ? el('span', { className: 'cal-dot is-attended' }) : null,
-            skipped ? el('span', { className: 'cal-dot is-skipped' }) : null,
-          ]),
+          el('span', { className: 'cal-dots' }, isWinterBreak
+            ? [el('span', { className: 'cal-snowflake', 'aria-hidden': 'true' }, [icon('snowflake', 12)])]
+            : [
+                dayLessons.length ? el('span', { className: 'cal-dot' }) : null,
+                attended ? el('span', { className: 'cal-dot is-attended' }) : null,
+                skipped ? el('span', { className: 'cal-dot is-skipped' }) : null,
+              ]),
         ],
       ),
     )
@@ -1655,6 +1699,9 @@ export function renderMonthCalendar() {
   // Листание месяцев: вместе с месяцем переносим и выбранный день,
   // иначе в новом месяце ничего не выделено и клик по числам «теряется».
   const shift = (delta) => {
+    const grid = card.querySelector('.cal-month-stage .cal-grid')
+    const oldHeight = grid?.offsetHeight || 0
+    const oldGrid = oldHeight && motionOk() ? grid.cloneNode(true) : null
     const next = new Date(year, month + delta, 1)
     // Offsets храним от текущего месяца, а не прибавляем к прошлому значению:
     // иначе после листания недель (месяц уже другой) первый клик «›» прыгал назад.
@@ -1672,15 +1719,18 @@ export function renderMonthCalendar() {
     )
     if (!refreshTabPanes(['schedule'])) render({ force: true })
     else softUpdateNav()
+    animateCalendarMonth(oldGrid, oldHeight, delta)
   }
 
   const legend = (kind, text) =>
     el('span', { className: 'cal-legend-item' }, [
-      el('span', { className: `cal-legend-dot ${kind}`.trim() }),
+      kind === 'winter-break'
+        ? el('span', { className: 'cal-snowflake', 'aria-hidden': 'true' }, [icon('snowflake', 12)])
+        : el('span', { className: `cal-legend-dot ${kind}`.trim() }),
       el('span', { className: 'cal-legend-text', text }),
     ])
 
-  return el('div', { className: 'card cal-card' }, [
+  const card = el('div', { className: `card cal-card${hasWinterBreak ? ' has-winter-break' : ''}` }, [
     el('div', { className: 'cal-head' }, [
       el('button', {
         type: 'button',
@@ -1705,9 +1755,10 @@ export function renderMonthCalendar() {
         el('span', { className: 'cal-dow-cell', text: n }),
       ),
     ),
-    el('div', { className: 'cal-grid' }, weeks),
+    el('div', { className: 'cal-month-stage' }, [el('div', { className: 'cal-grid' }, weeks)]),
     el('div', { className: 'cal-foot' }, [
       el('div', { className: 'cal-legend' }, [
+        hasWinterBreak ? legend('winter-break', 'Зимние каникулы') : null,
         legend('', 'пары'),
         state.calShowAttendance && attendance.size ? legend('is-attended', 'был') : null,
         state.calShowAttendance && attendance.size ? legend('is-skipped', 'пропуск') : null,
@@ -1728,6 +1779,7 @@ export function renderMonthCalendar() {
         : null,
     ]),
   ])
+  return card
 }
 
 export function renderHwTab() {

@@ -1722,6 +1722,27 @@ html[data-theme='dark'] .sched-view-seg.active {
   gap: 2px;
 }
 
+/* Month arrows deflect while held, and the incoming calendar follows the same pager motion. */
+.cal-month-stage { position: relative; margin-inline: -4px; padding-inline: 4px; }
+.cal-month-stage.is-month-sliding { overflow: hidden; }
+.cal-month-stage .cal-month-out { position: absolute; inset: 0 4px auto; pointer-events: none; background: var(--surface); }
+.month-next { --month-enter: 100%; --month-exit: -100%; }
+.month-prev { --month-enter: -100%; --month-exit: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  html.ui-motion .cal-nav { transition: transform .16s ease, background-color .18s ease, border-color .18s ease; }
+  html.ui-motion .cal-nav:active { transform: scale(.90); background-color: var(--accent-soft); border-color: var(--accent); }
+  html.ui-motion .cal-nav.cal-arrow-hit { animation: calendar-arrow-release .22s ease-out; }
+  html.ui-motion .cal-month-stage.is-month-sliding { transition: height .32s cubic-bezier(.42,0,.2,1); }
+  html.ui-motion .cal-month-enter { animation: calendar-month-in .32s cubic-bezier(.42,0,.2,1) both; }
+  html.ui-motion .cal-month-out { animation: calendar-month-out .32s cubic-bezier(.42,0,.2,1) both; }
+}
+@keyframes calendar-arrow-release {
+  from { transform: scale(.90); background-color: var(--accent-soft); border-color: var(--accent); }
+  to { transform: scale(1); }
+}
+@keyframes calendar-month-in { from { transform: translate3d(var(--month-enter),0,0); } to { transform: none; } }
+@keyframes calendar-month-out { from { transform: none; } to { transform: translate3d(var(--month-exit),0,0); } }
+
 .cal-cell.is-out {
   cursor: default;
   visibility: hidden;
@@ -1735,6 +1756,19 @@ html[data-theme='dark'] .sched-view-seg.active {
   gap: 2px;
   min-height: 5px;
 }
+
+.cal-card.has-winter-break .cal-dots { min-height: 12px; }
+.cal-snowflake {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: var(--accent);
+  line-height: 1;
+}
+.cal-snowflake .app-icon { display: block; stroke-width: 2.3; }
+.cal-cell.is-weekend.is-winter-break { opacity: 1; }
+.cal-cell.is-selected .cal-snowflake { color: currentColor; }
 
 .cal-dot.is-attended {
   width: 5px;

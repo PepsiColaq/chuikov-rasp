@@ -29,12 +29,38 @@ async function rpc(name, args) {
   return parseJson(data)
 }
 
+const journalCapabilityCache = new Map()
+const journalCapabilityKey = (session, groupId) => String(session?.token || '') + '|' + groupId
+export function hasPersonalDiary(session) {
+  return !!session && session.role !== 'admin' && (session.role === 'student' || String(session.studentId || session.codeId || '').startsWith('st_'))
+}
 export function canGradeGroup(session, groupId) {
   if (!session || !groupId) return false
   if (session.role === 'admin') return true
-  if (session.role !== 'starosta') return false
-  if (session.allGroups) return true
-  return session.groupId === groupId
+  if (session.role === 'starosta' && (session.allGroups || session.groupId === groupId)) return true
+  return !!session.token && journalCapabilityCache.get(journalCapabilityKey(session, groupId))?.allowed === true
+}
+
+// A deputy can have a student session. The server remains the source of truth.
+export async function resolveJournalEditor(session, groupId) {
+  if (!session?.token || !groupId) return false
+  if (session.role === 'admin' || (session.role === 'starosta' && (session.allGroups || session.groupId === groupId))) return true
+  if (!supabaseConfigured || !supabase) return false
+  const key = journalCapabilityKey(session, groupId)
+  const cached = journalCapabilityCache.get(key)
+  if (cached?.pending) return cached.pending
+  if (cached && Date.now() - cached.at < 60000) return cached.allowed
+  const pending = supabase.rpc('_group_capability', { p_token: session.token, p_group_id: groupId }).then(({ data, error }) => {
+    if (error) throw error
+    const allowed = ['admin','starosta','deputy'].includes(String(data || ''))
+    journalCapabilityCache.set(key, { allowed, at: Date.now() })
+    return allowed
+  }).catch(() => {
+    journalCapabilityCache.delete(key)
+    return false
+  })
+  journalCapabilityCache.set(key, { allowed: cached?.allowed === true, at: Date.now(), pending })
+  return pending
 }
 
 export async function listStudents(groupId) {

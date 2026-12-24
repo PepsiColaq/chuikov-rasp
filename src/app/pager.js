@@ -4,10 +4,10 @@
 // pendingRedraw и sync* остаются в main.js — это общая машинерия
 // синхронизации, её дёргают отовсюду.
 
-import { state } from '../lib/app-state.js'
+import { state, WEEK_MAX } from '../lib/app-state.js'
 import { HW_TAB_BY_DAY, TAB_ORDER } from '../lib/constants.js'
 import { flash, hapticTap, motionOk } from '../lib/ui-feedback.js'
-import { dateForWeekday, formatDateRu, weekdayFromISO } from '../lib/time.js'
+import { dateForWeekday, formatDateRu, weekdayFromISO, todayISO } from '../lib/time.js'
 import { renderHome } from '../features/news.js'
 import { renderDays, renderHwTab, renderSchedule } from '../screens/schedule.js'
 import { renderTeachersTab } from '../screens/directory.js'
@@ -179,12 +179,33 @@ export function journalCtx() {
     formatDateRu,
     dateForWeekday,
     weekdayFromISO,
+    todayISO,
+    weekMax: WEEK_MAX,
+    shiftJournalWeek: (delta) => {
+      const next = Math.max(-WEEK_MAX, Math.min(WEEK_MAX, state.weekOffset + delta))
+      if (next === state.weekOffset) return
+      hapticTap()
+      state.weekOffset = next
+      state.calendarMonthOffset = null
+      refreshTabPanes(['grades', 'schedule'])
+      softUpdateNav()
+    },
+    goJournalToday: () => {
+      hapticTap()
+      state.weekOffset = 0
+      state.day = weekdayFromISO(todayISO()) || 1
+      state.calendarMonthOffset = null
+      refreshTabPanes(['grades', 'schedule'])
+      softUpdateNav()
+    },
     /** Сменить день прямо из журнала, без прыжка на «Пары». */
     setDay: (d) => {
       const prev = Number(state.day)
       const next = Number(d)
       if (!next || next === prev) return
+      hapticTap()
       state.day = next
+      state.calendarMonthOffset = null
       refreshTabPanes(['grades', 'schedule'])
       softUpdateNav()
     },

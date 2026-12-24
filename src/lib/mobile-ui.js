@@ -2,7 +2,7 @@ import {
   createElement, GraduationCap, House, CalendarDays, BookOpen, ClipboardList, UserRound, Search,
   Clock3, ChartNoAxesColumn, Users, ArrowRightLeft, LifeBuoy, Trophy, MapPin, Sun, Moon,
   ChevronDown, ChevronLeft, ChevronRight, ArrowUpRight, Share2, CalendarCheck, Check,
-  BookMarked, CircleCheck, CalendarMinus, Camera, Info,
+  BookMarked, CircleCheck, CalendarMinus, Camera, Info, Snowflake,
 } from 'lucide'
 
 const icons = {
@@ -11,7 +11,7 @@ const icons = {
   club: Trophy, support: LifeBuoy, more: UserRound, home: House, room: MapPin,
   clock: Clock3, sun: Sun, moon: Moon, down: ChevronDown, prev: ChevronLeft, next: ChevronRight,
   open: ArrowUpRight, share: Share2, today: CalendarCheck, done: Check,
-  book: BookMarked, complete: CircleCheck, missed: CalendarMinus, camera: Camera, info: Info,
+  book: BookMarked, complete: CircleCheck, missed: CalendarMinus, camera: Camera, info: Info, snowflake: Snowflake,
 }
 
 /** Тот же порог, что и у мобильной таблицы стилей. */

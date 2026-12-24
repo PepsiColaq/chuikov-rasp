@@ -8,6 +8,8 @@ import {
   attendanceShort,
   buildJournalReport,
   canGradeGroup,
+  hasPersonalDiary,
+  resolveJournalEditor,
   deleteGrade as deleteGradeRpc,
   deleteStudent,
   GRADE_KINDS,
@@ -138,104 +140,85 @@ export function renderGradesTab(ctx) {
     )
     return wrap
   }
-  if (session.role === 'student') {
+  const hasOwn = hasPersonalDiary(session)
+  const allowed = canGradeGroup(session, ctx.state.groupId)
+  const ownHeading = () => el('div', { className: 'journal-personal-head' }, [
+    el('h3', { text: "Моя успеваемость" }), el('p', { className: 'muted', text: "Ваши оценки и посещаемость" }),
+  ])
+  if (allowed) wrap.append(renderEditorGradesHome(ctx))
+  if (hasOwn) {
+    if (allowed) wrap.append(ownHeading())
     wrap.append(renderStudentDiary(ctx))
+    // Deputies can be signed in as students; ask the server for this group's actual capability.
+    if (!allowed && session.token && ctx.state.groupId) {
+      const groupId = ctx.state.groupId
+      resolveJournalEditor(session, groupId).then(canEdit => {
+        if (!canEdit || !wrap.isConnected || ctx.state.groupId !== groupId || getSession()?.token !== session.token) return
+        if (!wrap.querySelector('.journal-editor')) wrap.prepend(renderEditorGradesHome(ctx), ownHeading())
+      }).catch(() => {})
+    }
     return wrap
   }
-  if (canGradeGroup(session, ctx.state.groupId)) {
-    wrap.append(renderEditorGradesHome(ctx))
-    return wrap
-  }
-  wrap.append(
-    el('div', { className: 'card' }, [
-      el('h3', { text: 'Оценки' }),
-      el('p', { className: 'muted', text: 'Этот код не ставит оценки в выбранной группе.' }),
-    ]),
-  )
+  if (allowed) return wrap
+  wrap.append(el('div', { className: 'card' }, [
+    el('h3', { text: "Журнал группы" }),
+    el('p', { className: 'muted', text: "У этой учётной записи нет доступа к журналу выбранной группы." }),
+  ]))
   return wrap
 }
 
 function renderEditorGradesHome(ctx) {
   const group = ctx.getGroup(ctx.state.groupId)
-  if (!group) {
-    return el('div', { className: 'card' }, [
-      el('h3', { text: 'Журнал' }),
-      el('p', { className: 'muted', text: 'Сначала выбери группу.' }),
-    ])
-  }
+  if (!group) return el('div', { className: 'card' }, [el('h3', { text: "Журнал группы" }), el('p', { className: 'muted', text: "Сначала выберите группу." })])
   const date = ctx.dateForWeekday(ctx.state.day)
-  // В день сессии lessonsOn вернёт экзамены/зачёты, иначе — семестровый шаблон.
-  const lessons = ctx.lessonsOn
-    ? ctx.lessonsOn(group.id, date)
-    : ctx.getLessons(group.id).filter((l) => Number(l.day) === Number(ctx.state.day))
-
-  // Свой переключатель дней: раньше день менялся только на вкладке «Пары».
-  const hasSat = ctx.getLessons(group.id, 6).length > 0
-  const dayChips = el(
-    'div',
-    { className: 'due-quick journal-days' },
-    (hasSat ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5]).map((d) =>
-      el('button', {
-        type: 'button',
-        className: `chip${Number(ctx.state.day) === d ? ' chip-active' : ''}`,
-        text: DAY_SHORT[d],
-        onClick: () => {
-          if (Number(ctx.state.day) === d) return
-          ctx.setDay(d)
-        },
-      }),
-    ),
-  )
-
-  const box = el('div', { className: 'card journal-day' }, [
-    el('div', { className: 'journal-day-top' }, [
-      el('h3', { text: group.name }),
-      el('span', { className: 'muted', text: ctx.formatDateRu(date) }),
+  const lessons = ctx.lessonsOn ? ctx.lessonsOn(group.id, date) : ctx.getLessons(group.id).filter(l => Number(l.day) === Number(ctx.state.day))
+  const hasSat = ctx.getLessons(group.id, 6).length > 0 || !!ctx.lessonsOn?.(group.id, ctx.dateForWeekday(6)).length
+  const hasSun = !!ctx.lessonsOn?.(group.id, ctx.dateForWeekday(7)).length
+  const days = [1,2,3,4,5, ...(hasSat ? [6] : []), ...(hasSun ? [7] : [])]
+  const label = ctx.formatDateRu(ctx.dateForWeekday(1)).slice(0,5) + ' – ' + ctx.formatDateRu(ctx.dateForWeekday(days.at(-1))).slice(0,5)
+  const today = ctx.todayISO?.()
+  const dayChips = el('div', { className: 'journal-days journal-date-strip', style: 'grid-template-columns:repeat('+days.length+',minmax(0,1fr))' }, days.map(d => {
+    const iso = ctx.dateForWeekday(d), selected = Number(ctx.state.day) === d
+    return el('button', { type:'button', className:'journal-day-chip'+(selected?' active':''), 'aria-pressed':String(selected), 'aria-current':iso===today?'date':null, 'aria-label':ctx.formatDateRu(iso), dataset:{day:String(d)}, onClick:()=>ctx.setDay(d) }, [
+      el('span',{text:DAY_SHORT[d]}), el('strong',{text:String(Number(iso.slice(-2)))})
+    ])
+  }))
+  const header = el('div',{className:'card journal-editor-header'},[
+    el('div',{className:'journal-editor-title'},[
+      el('span',{className:'journal-editor-icon'},[icon('book',22)]),
+      el('div',{className:'journal-editor-titlecopy'},[el('h3',{text:"Журнал группы"}),el('span',{className:'muted',text:group.name})]),
+      el('button',{type:'button',className:'journal-today',onClick:()=>ctx.goJournalToday?.()},[icon('today',16),"Сегодня"]),
     ]),
-    dayChips,
+    el('div',{className:'journal-week-controls'},[
+      el('button',{type:'button',className:'journal-week-arrow', 'aria-label':"Предыдущая неделя",disabled:ctx.state.weekOffset<=-(ctx.weekMax||26),onClick:()=>ctx.shiftJournalWeek?.(-1)},[icon('prev',19)]),
+      el('strong',{text:label}),
+      el('button',{type:'button',className:'journal-week-arrow', 'aria-label':"Следующая неделя",disabled:ctx.state.weekOffset>=(ctx.weekMax||26),onClick:()=>ctx.shiftJournalWeek?.(1)},[icon('next',19)]),
+    ]), dayChips,
   ])
-  if (!lessons.length) {
-    box.append(
-      el('p', {
-        className: 'muted',
-        text: 'В этот день пар нет — выбери другой день выше.',
-      }),
-    )
-    return box
+  const count = lessons.length
+  const countLabel = count+' '+(count%100>=11&&count%100<=14?"пар":count%10===1?"пара":count%10>=2&&count%10<=4?"пары":"пар")
+  const list = el('div',{className:'journal-lesson-list'})
+  const box = el('div',{className:'journal-editor'},[header,el('div',{className:'journal-editor-list-head'},[el('div',{},[el('h3',{text:"Занятия"}),el('p',{className:'muted',text:ctx.formatDateRu(date)})]),el('span',{className:'journal-count',text:countLabel})])])
+  if (!count) {
+    list.append(el('div',{className:'card journal-editor-empty'},[icon('book',27),el('strong',{text:"Нет занятий"}),el('p',{className:'muted',text:"Выберите другой день или неделю."})]))
+  } else {
+    list.append(el('p',{className:'journal-editor-tip muted',text:"Выберите пару, чтобы поставить отметки"}))
+    lessons.forEach((lesson,idx)=>{
+      const meta = [el('span',{className:'journal-pick-time'},[icon('clock',14),lesson.start+'–'+lesson.end])]
+      if(lesson.room) meta.push(el('span',{text:"ауд. "+lesson.room}))
+      list.append(el('button',{type:'button',className:'card journal-pick journal-pick-modern',onClick:()=>{
+          ctx.state.journal={groupId:group.id,date,lessonId:lesson.id,start:lesson.start,end:lesson.end,subject:lesson.subject}
+          ctx.render()
+        }},[
+          el('span',{className:'journal-pick-n',text:String(idx+1)}),
+          el('span',{className:'journal-pick-main'},[el('strong',{text:subjectLabel(lesson.subject)}),el('span',{className:'journal-pick-meta'},meta),lesson.teacher?el('span',{className:'journal-pick-teacher muted',text:lesson.teacher}):null]),
+          el('span',{className:'journal-pick-go'},[icon('next',20)]),
+        ]))
+    })
   }
-  lessons.forEach((lesson, idx) => {
-    box.append(
-      el(
-        'button',
-        {
-          type: 'button',
-          className: 'journal-pick',
-          onClick: () => {
-            ctx.state.journal = {
-              groupId: group.id,
-              date,
-              lessonId: lesson.id,
-              start: lesson.start,
-              end: lesson.end,
-              subject: lesson.subject,
-            }
-            ctx.render()
-          },
-        },
-        [
-          el('span', { className: 'journal-pick-n', text: String(idx + 1) }),
-          el('span', { className: 'journal-pick-main' }, [
-            el('strong', { text: lesson.subject }),
-            el('span', { className: 'muted', text: `${lesson.start}–${lesson.end}` }),
-          ]),
-          el('span', { className: 'journal-pick-go', text: '›' }),
-        ],
-      ),
-    )
-  })
+  box.append(list)
   return box
 }
-
 function renderOwnCodeForm(ctx) {
   const input = el('input', {
     maxlength: '64',
