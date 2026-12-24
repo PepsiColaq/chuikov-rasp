@@ -5636,7 +5636,7 @@ html[data-theme='dark'] .winter-snow { color: #d3e6ff; }
 @media (prefers-reduced-motion: reduce) { .winter-snow { display: none; } }
 html:not(.ui-motion) .winter-snow { display: none; }
 .winter-snow-card { padding: 8px 12px; }
-.winter-snow-setting { border: 0; background: transparent; color: var(--ink); width: 100%; min-height: 56px; padding: 5px 0; display: flex; align-items: center; gap: 12px; text-align: left; }
+.winter-snow-setting:not(.winter-snow-personal) { border: 0; background: transparent; color: var(--ink); width: 100%; min-height: 56px; padding: 5px 0; display: flex; align-items: center; gap: 12px; text-align: left; }
 .winter-snow-setting-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 14px; background: var(--accent-soft); color: var(--accent); flex: 0 0 auto; }
 .winter-snow-setting-copy { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
 .winter-snow-setting-copy strong { font-size: 15px; font-weight: 650; }
@@ -5646,7 +5646,7 @@ html:not(.ui-motion) .winter-snow { display: none; }
 .winter-snow-setting[aria-checked='true'] .winter-snow-switch { background: var(--accent); }
 .winter-snow-setting[aria-checked='true'] .winter-snow-switch::after { transform: translateX(18px); }
 .winter-snow-setting:disabled { opacity: .6; }
-.more-settings .winter-snow-personal { padding: 12px 8px; border-top: 1px solid var(--line); border-radius: 0; }
+/* Personal switch uses the same responsive row spacing as its neighbors. */
 .more-settings .winter-snow-personal .more-row-ico { color: var(--accent); }
 .winter-snow-personal .winter-snow-switch { margin-left: auto; }
 .winter-snow-personal .more-row-text { min-width: 0; }

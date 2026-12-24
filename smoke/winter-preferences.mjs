@@ -27,6 +27,6 @@ for(const [role,on] of [['guest',true],['guest',false],['student',true],['admin'
       global().click();await wait(200);assert.equal(global().getAttribute('aria-checked'),'false');assert.equal(personal().hidden,true);assert.equal(layer(),null)
       global().click();await wait(200);assert.equal(global().getAttribute('aria-checked'),'true');assert.equal(personal().hidden,false);assert.equal(personal().getAttribute('aria-checked'),'false');assert.equal(layer(),null);personal().click();assert.equal(!!layer(),true);assert.equal(global().getAttribute('aria-checked'),'true')
     }else if(on){personal().click();assert.equal(!!layer(),true);assert.equal(w.localStorage.getItem(key),'on')}
-    assert.deepEqual(errors,[]);console.log('Winter preference:',role,'global='+on,'passed')
+    if(layer()){const delays=[...layer().children].map(f=>parseFloat(f.style.getPropertyValue('--flake-delay')));assert.ok(delays.every(d=>d>=0),'Snow must fall from the top, never start mid-animation');assert.equal(Math.min(...delays),0);assert.ok(new Set(delays).size>1,'Snow starts in staggered waves')};assert.deepEqual(errors,[]);console.log('Winter preference:',role,'global='+on,'passed')
   }finally{w.close()}
 }
