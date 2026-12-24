@@ -329,7 +329,7 @@ export function renderDays({ allowGrid = false, showViewToggle = false } = {}) {
         button.classList.toggle('active', active)
         button.setAttribute('aria-pressed', String(active))
       }
-      panel.replaceWith(renderSchedule())
+      replaceScheduleDayPanel(panel, renderSchedule())
       state.daySwap = null
       if (state.studyMode === 'hw' || canGradeGroup(getSession(), state.groupId)) refreshTabPanes(['grades'])
       return
@@ -1169,6 +1169,52 @@ async function shareDay(group, iso, lessons, formation) {
   } catch (error) {
     if (error.name !== 'AbortError') window.prompt('Скопируй расписание', text)
   }
+}
+
+// Native-style day paging: two opaque panels move in lockstep.
+// The outgoing visual layer is inert and the date strip does not move.
+function replaceScheduleDayPanel(previous, next) {
+  const parent = previous.parentElement
+  parent?.querySelector(':scope > .day-outgoing')?.remove()
+  previous.classList.remove('day-slide-in', 'day-swap', 'day-swap-left', 'day-swap-right')
+  if (!parent || !next.classList.contains('day-swap') || !motionOk()) {
+    previous.replaceWith(next)
+    return
+  }
+  const before = previous.getBoundingClientRect()
+  const container = parent.getBoundingClientRect()
+  if (!before.width || !before.height) {
+    previous.replaceWith(next)
+    return
+  }
+  const outgoing = previous.cloneNode(true)
+  outgoing.classList.remove('day-swap', 'day-swap-left', 'day-swap-right', 'day-slide-in', 'day-drag-preview')
+  outgoing.classList.add('day-outgoing', next.classList.contains('day-swap-right') ? 'day-exit-right' : 'day-exit-left')
+  outgoing.removeAttribute('id')
+  outgoing.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'))
+  outgoing.setAttribute('aria-hidden', 'true')
+  outgoing.inert = true
+  outgoing.style.cssText = ''
+  outgoing.style.left = `${before.left - container.left}px`
+  outgoing.style.top = `${before.top - container.top}px`
+  outgoing.style.width = `${before.width}px`
+  previous.replaceWith(next)
+  outgoing.style.minHeight = `${Math.max(before.height, next.offsetHeight)}px`
+  next.classList.add('day-slide-in')
+  parent.append(outgoing)
+  const removeOutgoing = (event) => {
+    if (event && (event.target !== outgoing || event.animationName !== 'day-slide-out')) return
+    outgoing.remove()
+  }
+  const finishIncoming = (event) => {
+    if (event && (event.target !== next || event.animationName !== 'day-slide-in')) return
+    next.classList.remove('day-slide-in', 'day-swap', 'day-swap-left', 'day-swap-right')
+    next.removeEventListener('animationend', finishIncoming)
+  }
+  outgoing.addEventListener('animationend', removeOutgoing)
+  next.addEventListener('animationend', finishIncoming)
+  window.setTimeout(removeOutgoing, 450)
+  window.setTimeout(finishIncoming, 450)
 }
 
 export function renderSchedule() {

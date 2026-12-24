@@ -1651,7 +1651,7 @@ export function renderNav() {
         onClick: () => {
           hapticTap()
           // Кнопка снизу — плавное появление карточек; свайп идёт без cascade
-          switchTab(item.id, { animate: true })
+          switchTab(item.id, { animate: true, fromNav: true })
         },
       })
       if (NAV_WITH_ICONS) {

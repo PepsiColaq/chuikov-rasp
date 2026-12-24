@@ -227,6 +227,36 @@ html body, html[data-theme].boot-skip-splash body { background: var(--bg); }
     transition: opacity .16s, transform .27s var(--ease);
   }
   .nav button.active::before { opacity: 1; transform: scale(1); }
+  /* One moving selection pill, rather than a separate bubble on every button.
+     Centers correspond to the 1 : 1.25 : 1 : 1.25 : 1 grid and 4px side padding. */
+  @supports selector(:has(*)) {
+    .nav.nav-with-icons { --nav-center: 50%; }
+    .nav.nav-with-icons:has(> button.active:nth-child(1)) { --nav-center: calc(9.0909% + 3.2727px); }
+    .nav.nav-with-icons:has(> button.active:nth-child(2)) { --nav-center: calc(29.5455% + 1.6364px); }
+    .nav.nav-with-icons:has(> button.active:nth-child(4)) { --nav-center: calc(70.4545% - 1.6364px); }
+    .nav.nav-with-icons:has(> button.active:nth-child(5)) { --nav-center: calc(90.9091% - 3.2727px); }
+    .nav.nav-with-icons:has(> button.active)::before {
+      content: '';
+      pointer-events: none;
+      position: absolute;
+      z-index: 0;
+      top: calc(50% - 22.5px - env(safe-area-inset-bottom, 0px)/2);
+      left: var(--nav-center);
+      width: 46px;
+      height: 30px;
+      border-radius: 16px;
+      background: var(--accent-soft);
+      background: linear-gradient(135deg, var(--accent-soft), color-mix(in srgb, var(--accent-soft) 86%, var(--accent)));
+      transform: translateX(-50%);
+    }
+    .nav.nav-with-icons > button { position: relative; z-index: 1; background: transparent; }
+    .nav.nav-with-icons > button::before { display: none; }
+    @media (prefers-reduced-motion: no-preference) {
+      html.ui-motion .nav.nav-with-icons:has(> button.active)::before {
+        transition: left .34s cubic-bezier(.32,0,.2,1), background-color .22s ease;
+      }
+    }
+  }
   .nav button .app-icon { position: relative; transition: transform .24s var(--ease); }
   .nav button.active .app-icon { stroke-width: 2.1; transform: translateY(-1px); }
   .nav-label { margin-top: 3px; }
@@ -593,9 +623,9 @@ html body, html[data-theme].boot-skip-splash body { background: var(--bg); }
   }
   @media (prefers-reduced-motion: no-preference) {
     html.ui-motion .week-block .days button {
-      transition: background-color .19s ease, color .19s, border-color .19s, box-shadow .19s, transform .14s var(--ease);
+      transition: background-color .28s ease, color .28s ease, border-color .28s ease, box-shadow .28s ease, transform .18s var(--ease);
     }
-    .days button strong { transition: color .19s; }
+    html.ui-motion .days button strong { transition: color .28s ease; }
     .agenda-card, .session-pill, .home-tile, .btn, .chip, .mobile-theme, .cal-cell {
       transition: scale .14s var(--ease), background-color .18s, color .18s;
     }

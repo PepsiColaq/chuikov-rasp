@@ -71,7 +71,35 @@ export function refreshTabPanes(tabIds, { force = false } = {}) {
   return true
 }
 
-export function switchTab(id, { animate = false, fromDrag = false } = {}) {
+// A direct tap in the bottom navigation reveals the whole incoming pane once.
+// Keep this independent of day changes, swipes and background redraws.
+let stopNavEntrance = () => {}
+function playNavEntrance(id, direction) {
+  stopNavEntrance()
+  if (!motionOk()) return
+  const inner = getPagerTrack()?.querySelector(`:scope > .tab-pane[data-tab="${id}"] > .tab-pane-inner`)
+  if (!inner) return
+  clearCascadeAnim(inner)
+  let timer
+  const done = (event) => {
+    if (event && (event.target !== inner || event.animationName !== 'nav-tab-reveal')) return
+    inner.classList.remove('nav-tab-enter')
+    inner.style.removeProperty('--nav-enter-x')
+    inner.removeEventListener('animationend', done)
+    window.clearTimeout(timer)
+    if (stopNavEntrance === done) stopNavEntrance = () => {}
+  }
+  inner.style.setProperty('--nav-enter-x', `${direction * 8}px`)
+  inner.classList.add('nav-tab-enter')
+  inner.addEventListener('animationend', done)
+  timer = window.setTimeout(done, 390)
+  stopNavEntrance = done
+}
+
+export function switchTab(id, { animate = false, fromDrag = false, fromNav = false } = {}) {
+  const navEntrance = fromNav && animate && !fromDrag && id !== state.tab
+  const navDirection = pagerIndex(id) >= pagerIndex(state.tab) ? 1 : -1
+  if (id !== state.tab) stopNavEntrance()
   if (id === 'schedule' && state.tab !== id) {
     state.daySwap = null
     getPagerTrack()?.querySelector('[data-tab="schedule"] .day-swap')?.classList.remove('day-swap')
@@ -80,6 +108,7 @@ export function switchTab(id, { animate = false, fromDrag = false } = {}) {
     state.journal = null
     state.tab = id
     render({ force: true })
+    if (navEntrance) playNavEntrance(id, navDirection)
     return
   }
   if (!id || state.tab === id) {
@@ -116,8 +145,9 @@ export function switchTab(id, { animate = false, fromDrag = false } = {}) {
   const track = getPagerTrack()
   if (!track) {
     state.tab = id
-    state.cascade = id !== 'schedule' && animate && !fromDrag
+    state.cascade = !fromNav && id !== 'schedule' && animate && !fromDrag
     render({ force: true })
+    if (navEntrance) playNavEntrance(id, navDirection)
     return
   }
 
@@ -131,7 +161,7 @@ export function switchTab(id, { animate = false, fromDrag = false } = {}) {
   state.tab = id
   state.cascade = false
   const i = pagerIndex(id)
-  if (id !== 'schedule' && animate && !fromDrag && motionOk()) {
+  if (!fromNav && id !== 'schedule' && animate && !fromDrag && motionOk()) {
     const pane = track.querySelector(`:scope > .tab-pane[data-tab="${id}"]`)
     const inner = pane?.querySelector('.tab-pane-inner')
     if (inner) {
@@ -157,6 +187,7 @@ export function switchTab(id, { animate = false, fromDrag = false } = {}) {
       pane.scrollTop = 0
     }
   }
+  if (navEntrance) playNavEntrance(id, navDirection)
 }
 
 /**

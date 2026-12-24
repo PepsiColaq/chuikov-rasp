@@ -2848,20 +2848,56 @@ html.ui-motion .nav.nav-with-icons .nav-ico {
 }
 @media (prefers-reduced-motion: no-preference) {
   html.ui-motion .tab-pane-inner.do-cascade { animation: tab-fade .17s ease-out; }
-  html.ui-motion .day-swap {
-    animation: day-change .23s cubic-bezier(.22,.72,.24,1);
+  html.ui-motion .tab-pane-inner.nav-tab-enter {
+    animation: nav-tab-reveal .30s cubic-bezier(.25,.46,.45,.94) both;
   }
-  .day-swap-left { --day-shift: -12px; }
-  .day-swap-right { --day-shift: 12px; }
+  html.ui-motion .nav.nav-with-icons button:active .app-icon { transform: scale(.9); }
+  html.ui-motion .day-swap {
+    animation: day-change .22s ease-out;
+  }
+}
+@keyframes nav-tab-reveal {
+  from { opacity: .72; transform: translate3d(var(--nav-enter-x,0px),0,0); }
+  to { opacity: 1; transform: none; }
 }
 @keyframes tab-fade {
   from { opacity: .68; }
   to { opacity: 1; }
 }
 @keyframes day-change {
-  from { opacity: .42; transform: translate3d(var(--day-shift),0,0); }
-  to { opacity: 1; transform: none; }
+  from { opacity: .8; }
+  to { opacity: 1; }
 }
+/* Two opaque panes move together, like a native horizontal pager. */
+.tab-pane[data-tab="schedule"] > .tab-pane-inner { position: relative; overflow-x: clip; }
+.tab-pane[data-tab="schedule"] .day-outgoing {
+  position: absolute;
+  z-index: 3;
+  box-sizing: border-box;
+  margin: 0 !important;
+  max-width: none !important;
+  background: var(--bg);
+  pointer-events: none;
+  user-select: none;
+}
+.day-swap-right { --day-slide-start: -100%; }
+.day-swap-left { --day-slide-start: 100%; }
+.day-exit-left { --day-slide-end: -100%; }
+.day-exit-right { --day-slide-end: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  html.ui-motion .day-swap.day-slide-in { animation: day-slide-in .36s cubic-bezier(.42,0,.2,1) both; }
+  html.ui-motion .day-outgoing { animation: day-slide-out .36s cubic-bezier(.42,0,.2,1) both; }
+}
+@keyframes day-slide-in {
+  from { transform: translate3d(var(--day-slide-start,100%),0,0); }
+  to { transform: none; }
+}
+@keyframes day-slide-out {
+  from { transform: none; }
+  to { transform: translate3d(var(--day-slide-end,-100%),0,0); }
+}
+
+
 
 /* В переход попадает только видимый значок, а фон кнопки меняется вместе с темой. */
 @media (prefers-reduced-motion: no-preference) {

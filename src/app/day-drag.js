@@ -74,6 +74,8 @@ export function wireDayDrag(strip, days, getPanel, commit) {
     const p = getPanel()
     if (!p) return
     const shift = Math.max(-140, Math.min(140, dx * PREVIEW_RATIO))
+    p.parentElement?.querySelector(':scope > .day-outgoing')?.remove()
+    p.classList.remove('day-swap', 'day-swap-left', 'day-swap-right', 'day-slide-in')
     p.classList.add('day-drag-preview')
     p.style.transition = 'none'
     p.style.transform = `translate3d(${shift.toFixed(1)}px,0,0)`
