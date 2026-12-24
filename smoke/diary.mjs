@@ -1,0 +1,93 @@
+// Запуск после сборки с smoke/vite.smoke.config.mjs, без подключения к базе.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { JSDOM } from 'jsdom'
+
+const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+const fixture = [
+  { subject: 'ГРАЖДАНСКОЕ ПРАВО', attendance: 'present', grade: 4, comment: 'Зачтено' },
+  { subject: 'ГРАЖДАНСКОЕ ПРАВО', attendance: 'present', grade: 5 },
+  { subject: 'ОБЖ', attendance: 'present', grade: 3 },
+  { subject: 'ОБЖ', attendance: 'duty' },
+  { subject: 'Литература', attendance: 'sick' },
+]
+// Подменяем только поставщика оценок в локальной тестовой сборке.
+const source = read('dist-test/app.js')
+const fn = 'async function listMyMarks() {'
+assert.ok(source.includes(fn))
+const app = source.replace(fn, fn + 'window.requests++; return ' + JSON.stringify(fixture) + ';')
+const groupId = 'g_0903_пд3'
+const snap = JSON.parse(read('smoke/session-snap.json'))
+const dueDate = '2026-12-23'
+const slot = snap.sessionLessons.find(l => l.groupId === groupId && l.date === dueDate)
+snap.homework = [{ id: 'one', groupId, dueDate, subject: slot.subject, text: 'Тетрадь' }]
+
+for (const reduced of [false, true]) {
+  const { window: w } = new JSDOM(read('index.html'), {
+    url: 'https://example.test/chuikov-rasp/?now=2026-12-23T17:08',
+    pretendToBeVisual: true, runScripts: 'outside-only',
+  })
+  const errors = []
+  w.addEventListener('error', e => errors.push(e.message))
+  w.scrollTo = w.Element.prototype.scrollTo = w.Element.prototype.scrollIntoView = () => {}
+  w.matchMedia = q => ({
+    matches: /max-width/.test(q) || (reduced && /prefers-reduced-motion/.test(q)),
+    addEventListener() {}, removeEventListener() {},
+  })
+  w.requests = 0
+  let transitions = 0
+  const doc = w.document
+  doc.startViewTransition = update => { transitions++; update() }
+  const get = selector => {
+    const node = doc.querySelector(selector)
+    assert.ok(node, selector)
+    return node
+  }
+  const tab = n => get('nav.nav > button:nth-child(' + n + ')').click()
+  const session = { role: 'student', groupId, label: 'Демо', codeId: 'st_demo' }
+  for (const [k,v] of Object.entries({
+    rasp_selected_group_v3: groupId, rasp_schedule_view_v1: 'simple', rasp_schedule_view_picked_v1: '1',
+    rasp_db_v4: JSON.stringify(snap), rasp_offline_snap_v1: JSON.stringify(snap), rasp_session_v3: JSON.stringify(session),
+  })) w.localStorage.setItem(k,v)
+  try {
+    w.eval(read('public/boot-gate.js'))
+    w.eval(app)
+    await new Promise(resolve => setTimeout(resolve, 1800))
+    assert.deepEqual(errors, [])
+    const theme = get('.mobile-theme')
+    tab(2)
+    assert.equal(doc.querySelector('[data-tab="schedule"] .do-cascade, [data-tab="schedule"] .day-swap'), null)
+    const hw = get('.hw-toggle')
+    for (const open of [true, false, true, false]) {
+      hw.click()
+      assert.equal(hw.getAttribute('aria-expanded'), String(open))
+      assert.equal(Boolean(doc.querySelector('.hw-body')), open)
+      assert.equal(get('.mobile-theme'), theme)
+    }
+    get('[data-tab="schedule"] [data-day="4"]').click()
+    assert.equal(!!doc.querySelector('[data-tab="schedule"] .day-swap-right'), !reduced)
+    tab(3)
+    const calls = w.requests
+    assert.equal(get('.diary .score-ring').textContent, '4,00')
+    assert.equal(get('.cabinet-card .score-ring').textContent, '4,00')
+    assert.equal(get('.cabinet-card .score-warning').textContent, '1')
+    get('.subject-head').click()
+    assert.equal(get('.subject-mark-comment').textContent, 'Зачтено')
+    get('.diary-switch button:last-child').click()
+    assert.equal(get('.diary .score-ring').textContent, '3,75')
+    assert.equal(get('.final-badge').textContent, '5')
+    get('.diary-switch button:first-child').click()
+    assert.equal(get('.subject-head').getAttribute('aria-expanded'), 'true')
+    assert.equal(w.requests, calls)
+    assert.equal(get('.mobile-theme'), theme)
+    assert.equal(transitions, 0)
+    const initial = doc.documentElement.dataset.theme
+    theme.click()
+    assert.notEqual(doc.documentElement.dataset.theme, initial)
+    assert.equal(transitions, reduced ? 0 : 1)
+    assert.deepEqual(errors, [])
+    console.log('✅ Дневник, профиль, расписание, раскрытие и тема. Уменьшение движения — ' + reduced)
+  } finally {
+    w.close()
+  }
+}

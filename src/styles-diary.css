@@ -1,0 +1,265 @@
+/* Профиль и дневник используют одну сводку и одну шкалу оценок. */
+.more-profile-card .more-profile {
+  padding: 3px 4px 12px;
+  align-items: flex-start;
+  gap: clamp(12px, 4vw, 20px);
+}
+.more-profile-card .more-avatar {
+  width: clamp(64px, 20vw, 82px);
+  height: auto;
+  aspect-ratio: 1;
+  font-size: 30px;
+}
+.more-profile-card .more-profile-name {
+  line-height: 1.22;
+  font-size: clamp(18px, 5vw, 21px);
+  letter-spacing: -.03em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  margin-bottom: 8px;
+}
+.more-profile-card .more-role-badge {
+  background: var(--accent-soft);
+  color: var(--accent);
+  padding: 3px 9px;
+}
+.more-photo-links-row { display: flex; flex-wrap: wrap; column-gap: 16px; }
+.more-photo-link, .cabinet-open {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  min-height: 40px;
+  border: 0;
+  color: var(--accent);
+  background: none;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 580;
+}
+.more-photo-link.remove-photo { color: var(--muted); }
+.more-photo-link:active, .cabinet-open:active { opacity: .7; }
+.cabinet-open {
+  border-top: 1px solid var(--line);
+  width: 100%;
+  min-height: 48px;
+  font-size: 14px;
+  gap: 9px;
+  padding: 0 18px;
+}
+.cabinet-open .app-icon:last-child { margin-left: auto; }
+.card.cabinet-card, .card.diary-summary, .card.subject-list {
+  border-radius: var(--radius);
+  padding: 0;
+  overflow: hidden;
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.cabinet-body:not(:has(.score-summary)), .diary-summary:not(:has(.score-summary)) {
+  padding: 15px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.card.diary-summary { margin: 0; min-height: 131px; }
+.score-summary {
+  display: grid;
+  grid-template-columns: minmax(94px, 35%) 1fr;
+  align-items: center;
+  padding: 15px 0;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--accent-soft) 56%, var(--surface)), var(--surface) 63%);
+  font-variant-numeric: tabular-nums;
+}
+.score-average {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--muted);
+}
+.score-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  font-size: 23px;
+  color: var(--ink);
+  font-weight: 720;
+  line-height: 1;
+  letter-spacing: -.035em;
+}
+.score-ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--accent), color-mix(in srgb, var(--accent) 70%, #54c3fa) var(--score), var(--line) 0);
+  mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+}
+.score-metrics {
+  padding: 0 clamp(16px, 5vw, 28px);
+  border-left: 1px solid var(--line);
+}
+.score-metric {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 31px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.score-metric strong {
+  margin-left: auto;
+  font-size: 16px;
+  font-weight: 680;
+  color: var(--ink);
+}
+.score-metric .app-icon { color: var(--accent); }
+.score-metric strong.score-warning, .score-warning { color: var(--danger); }
+:is(.score-metric, .cabinet-open, .more-photo-link, .subject-head, .final-note) > .app-icon {
+  display: block;
+  flex: none;
+}
+
+/* Вложенные вкладки отличимы от переключателя «Журнал / Домашка». */
+.diary-switch {
+  display: flex;
+  gap: 22px;
+  padding-inline: 3px;
+  border-bottom: 1px solid var(--line);
+}
+.diary-switch button {
+  position: relative;
+  padding: 0 1px;
+  min-height: 42px;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-weight: 620;
+  font-size: 15px;
+  cursor: pointer;
+}
+.diary-switch button::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+  transform: scaleX(0);
+}
+.diary-switch button[aria-pressed=true] { color: var(--accent); }
+.diary-switch button[aria-pressed=true]::after { transform: scaleX(1); }
+@media (prefers-reduced-motion: no-preference) {
+  .diary-switch button::after { transition: transform .19s var(--ease); }
+  .diary-switch button { transition: color .19s ease; }
+  .subject-head { transition: background-color .18s ease; }
+}
+.final-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 3px 3px 12px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.final-note .app-icon { margin-top: 1px; color: var(--accent); }
+.subject-card + .subject-card, .final-row + .final-row { border-top: 1px solid var(--line); }
+.subject-head, .final-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 15px 16px;
+  color: var(--ink);
+}
+.subject-head { cursor: pointer; }
+.subject-head > .app-icon { color: var(--muted); }
+.subject-head[aria-expanded=true] > .app-icon { color: var(--accent); }
+.subject-head-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+.subject-name {
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -.012em;
+  line-height: 1.32;
+}
+.subject-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  line-height: 1.5;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 470;
+}
+.subject-avg {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.025em;
+  font-weight: 680;
+}
+.subject-list :is(.mark-badge, .subject-avg, .mini-grade, .final-badge) { color: var(--score-color, var(--muted)); }
+.subject-list .grade-5 { --score-color: var(--ok); }
+.subject-list .grade-4 { --score-color: var(--accent); }
+.subject-list .grade-3 { --score-color: #9c610a; }
+html[data-theme=dark] .subject-list .grade-3 { --score-color: #f9c673; }
+.subject-list .grade-bad { --score-color: var(--danger); }
+.mark-badge, .mini-grade, .final-badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.mini-grade { width: 22px; height: 22px; font-size: 13px; border-radius: 7px; }
+.subject-meta .score-warning { margin-left: 3px; }
+.final-badge { width: 40px; height: 40px; font-size: 21px; border-radius: 13px; }
+.subject-marks { padding: 0 16px; background: color-mix(in srgb, var(--bg) 58%, var(--surface)); }
+.subject-mark-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.subject-mark-main { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.subject-mark-kind { font-size: 14px; font-weight: 560; }
+.subject-mark-meta, .subject-foot { color: var(--muted); font-size: 12px; }
+.subject-mark-comment { font-size: 13px; white-space: pre-wrap; }
+.subject-foot { padding: 10px 0 12px; border-top: 1px solid var(--line); font-weight: 560; }
+@media (hover:hover) {
+  .subject-head:hover, .cabinet-open:hover { background-color: var(--accent-soft); }
+  .more-photo-link:hover { text-decoration: underline; }
+}
+@media (max-width: 355px) {
+  .score-metrics { padding-inline: 11px; }
+  .score-metric { font-size: 13px; gap: 5px; }
+  .subject-head, .final-row { padding-inline: 12px; gap: 6px; }
+  .more-photo-links-row { column-gap: 10px; }
+}
+@media (min-width: 640px) {
+  .score-summary { grid-template-columns: 134px 1fr; }
+  .score-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .score-metric { flex-direction: column; justify-content: center; gap: 5px; }
+  .score-metric strong { margin: 0; font-size: 20px; }
+  .subject-head, .final-row { padding: 16px 21px; gap: 16px; }
+  .subject-name { font-size: 16px; }
+  .subject-avg { font-size: 19px; }
+}

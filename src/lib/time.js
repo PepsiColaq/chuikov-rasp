@@ -237,7 +237,7 @@ export function roleRu(role) {
 
 /** Класс панели при смене дня (направление + уважение reduce-motion) */
 export function daySwapPanelClass(base = 'panel', { allow = true } = {}) {
-  if (!allow || !DAY_SWAP_MOTION || !motionOk() || !state.daySwap) return base
+  if (!allow || state.tab !== 'schedule' || !DAY_SWAP_MOTION || !motionOk() || !state.daySwap) return base
   return `${base} day-swap day-swap-${state.daySwap}`
 }
 

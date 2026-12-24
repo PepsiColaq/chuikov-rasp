@@ -72,6 +72,10 @@ export function refreshTabPanes(tabIds, { force = false } = {}) {
 }
 
 export function switchTab(id, { animate = false, fromDrag = false } = {}) {
+  if (id === 'schedule' && state.tab !== id) {
+    state.daySwap = null
+    getPagerTrack()?.querySelector('[data-tab="schedule"] .day-swap')?.classList.remove('day-swap')
+  }
   if (state.journal) {
     state.journal = null
     state.tab = id
@@ -112,7 +116,7 @@ export function switchTab(id, { animate = false, fromDrag = false } = {}) {
   const track = getPagerTrack()
   if (!track) {
     state.tab = id
-    state.cascade = !!(animate && !fromDrag)
+    state.cascade = id !== 'schedule' && animate && !fromDrag
     render({ force: true })
     return
   }
@@ -127,7 +131,7 @@ export function switchTab(id, { animate = false, fromDrag = false } = {}) {
   state.tab = id
   state.cascade = false
   const i = pagerIndex(id)
-  if (animate && !fromDrag && motionOk()) {
+  if (id !== 'schedule' && animate && !fromDrag && motionOk()) {
     const pane = track.querySelector(`:scope > .tab-pane[data-tab="${id}"]`)
     const inner = pane?.querySelector('.tab-pane-inner')
     if (inner) {

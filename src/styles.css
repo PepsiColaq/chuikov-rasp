@@ -651,25 +651,37 @@ html[data-theme='dark'] .now-strip-bar {
   word-break: break-word;
 }
 
-/* Плавное раскрытие ДЗ (UI_MOTION) — чуть медленнее, чтобы читалось */
-.hw-body-anim {
-  display: grid;
-  grid-template-rows: 0fr;
+/* Размер определяется содержимым, без ограничения высоты длинных списков. */
+.disclosure {
+  height: 0;
+  overflow: hidden;
+  overflow: clip;
   opacity: 0;
-  transition:
-    grid-template-rows 0.42s cubic-bezier(0.2, 0.85, 0.25, 1),
-    opacity 0.34s ease;
+  overflow-anchor: none;
 }
-.hw-body-anim.is-open {
-  grid-template-rows: 1fr;
+.disclosure-content { display: flow-root; }
+.disclosure.is-open {
+  height: var(--content-height, auto);
   opacity: 1;
 }
-.hw-body-clip {
-  min-height: 0;
-  overflow: hidden;
+:is(.admin-acc-head, .hw-toggle) > .app-icon {
+  display: block;
+  flex: none;
+  color: var(--muted);
 }
-.hw-body-anim .hw-body {
-  margin-top: 8px;
+:is(.admin-acc-head, .hw-toggle, .subject-head)[aria-expanded=true] > .app-icon {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html.ui-motion .disclosure {
+    transition: height .2s cubic-bezier(.36,0,.24,1), opacity .16s ease;
+  }
+  html.ui-motion .disclosure.is-open {
+    transition: height .24s cubic-bezier(.25,.55,.25,1), opacity .18s ease;
+  }
+  :is(.admin-acc-head, .hw-toggle, .subject-head) > .app-icon {
+    transition: transform .22s var(--ease);
+  }
 }
 
 .hw-author-block {
@@ -1521,11 +1533,6 @@ html.hw-lightbox-open {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hw-body-anim {
-    transition: none;
-    grid-template-rows: 1fr;
-    opacity: 1;
-  }
   .hw-lightbox,
   .hw-lightbox-img {
     transition: none !important;
@@ -1777,49 +1784,14 @@ html.hw-lightbox-open {
   background: var(--accent-soft);
 }
 
-.admin-acc.is-open .admin-acc-head {
-  border-bottom: 1px solid var(--line);
+.admin-acc-head[aria-expanded=true] {
+  box-shadow: inset 0 -1px var(--line);
 }
 
-.admin-acc-title {
-  min-width: 0;
-}
-
-.admin-acc-mark {
-  flex-shrink: 0;
-  color: var(--muted);
-  font-weight: 500;
-}
-
-.admin-acc-anim {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows 0.42s cubic-bezier(0.2, 0.85, 0.25, 1),
-    opacity 0.34s ease;
-}
-
-.admin-acc-anim.is-open {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-
-.admin-acc-clip {
-  min-height: 0;
-  overflow: hidden;
-}
+.admin-acc-title { min-width: 0; }
 
 .admin-acc-body {
   padding: 12px 14px 14px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .admin-acc-anim {
-    transition: none;
-    grid-template-rows: 1fr;
-    opacity: 1;
-  }
 }
 
 /* Нижнее меню.
@@ -2240,81 +2212,6 @@ html.hw-lightbox-open {
   box-shadow: none;
   background: transparent;
   margin: 0;
-}
-
-/* Центрированный профиль (как в макете): без свечения/рамки */
-.more-profile-centered .more-profile {
-  flex-direction: column;
-  text-align: center;
-  padding: 22px 16px 8px;
-  gap: 12px;
-}
-
-.more-profile-centered .more-avatar {
-  width: 88px;
-  height: 88px;
-  font-size: 32px;
-}
-
-.more-profile-centered .more-profile-meta {
-  align-items: center;
-}
-
-.more-profile-centered .more-profile-line {
-  justify-content: center;
-}
-
-.more-profile-centered .more-profile-name {
-  font-size: 22px;
-}
-
-.more-avatar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 0 16px 14px;
-  align-items: center;
-}
-
-.more-avatar-actions .btn {
-  flex: 0 0 auto;
-}
-
-.more-avatar-links {
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 16px 16px;
-}
-
-.more-photo-links-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.more-photo-link {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.more-photo-link:active {
-  opacity: 0.7;
-}
-
-.more-photo-sep {
-  color: var(--muted);
-  font-size: 15px;
-  line-height: 1;
-  user-select: none;
 }
 
 .more-avatar-legal {
@@ -2932,7 +2829,7 @@ html.ui-motion .week-nav-btn:active:not(:disabled),
 html.ui-motion .btn:active,
 html.ui-motion .hw-toggle:active,
 html.ui-motion .more-row:active {
-  transform: scale(0.96);
+  transform: scale(0.985);
 }
 
 /* ==== Плавный скролл ==== */
@@ -2945,107 +2842,40 @@ html.ui-motion {
   }
 }
 
-/* ==== Активная вкладка: индикатор «впрыгивает» ==== */
-html.ui-motion .nav.nav-with-icons button.active::after {
-  animation: navDot 0.3s cubic-bezier(0.2, 0.85, 0.25, 1);
+/* Кнопки навигации остаются на месте даже при обновлении панели. */
+html.ui-motion .nav.nav-with-icons .nav-ico {
+  transition: background-color .18s ease, color .18s ease;
 }
-html.ui-motion .nav.nav-with-icons button.active .nav-ico {
-  animation: navIcoPop 0.32s cubic-bezier(0.2, 0.85, 0.25, 1);
+@media (prefers-reduced-motion: no-preference) {
+  html.ui-motion .tab-pane-inner.do-cascade { animation: tab-fade .17s ease-out; }
+  html.ui-motion .day-swap {
+    animation: day-change .23s cubic-bezier(.22,.72,.24,1);
+  }
+  .day-swap-left { --day-shift: -12px; }
+  .day-swap-right { --day-shift: 12px; }
 }
-@keyframes navDot {
-  from {
-    opacity: 0;
-    transform: translateX(-50%) scaleX(0.2);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(-50%) scaleX(1);
-  }
+@keyframes tab-fade {
+  from { opacity: .68; }
+  to { opacity: 1; }
 }
-@keyframes navIcoPop {
-  0% {
-    transform: translateY(2px) scale(0.9);
-  }
-  60% {
-    transform: translateY(-2px) scale(1.08);
-  }
-  100% {
-    transform: translateY(0) scale(1);
-  }
+@keyframes day-change {
+  from { opacity: .42; transform: translate3d(var(--day-shift),0,0); }
+  to { opacity: 1; transform: none; }
 }
 
-/* ==== Каскадное появление карточек (только при смене вкладки) ==== */
-@keyframes cardIn {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 12px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
+/* В переход попадает только видимый значок, а фон кнопки меняется вместе с темой. */
+@media (prefers-reduced-motion: no-preference) {
+  .mobile-theme > svg { view-transition-name: theme-glyph; }
+  ::view-transition-group(theme-glyph) { animation-duration: .32s; }
+  ::view-transition-old(theme-glyph) { animation: glyph-out .16s ease-in both; }
+  ::view-transition-new(theme-glyph) { animation: glyph-in .24s .08s cubic-bezier(.18,.7,.25,1) both; }
 }
-html.ui-motion .do-cascade .panel > *,
-html.ui-motion .do-cascade > .hw-day-block {
-  animation: cardIn 0.36s cubic-bezier(0.2, 0.85, 0.25, 1) both;
+@keyframes glyph-out {
+  to { opacity: 0; transform: rotate(38deg) scale(.52); }
 }
-html.ui-motion .do-cascade .panel > *:nth-child(1) { animation-delay: 0.02s; }
-html.ui-motion .do-cascade .panel > *:nth-child(2) { animation-delay: 0.05s; }
-html.ui-motion .do-cascade .panel > *:nth-child(3) { animation-delay: 0.08s; }
-html.ui-motion .do-cascade .panel > *:nth-child(4) { animation-delay: 0.11s; }
-html.ui-motion .do-cascade .panel > *:nth-child(5) { animation-delay: 0.14s; }
-html.ui-motion .do-cascade .panel > *:nth-child(6) { animation-delay: 0.17s; }
-html.ui-motion .do-cascade .panel > *:nth-child(7) { animation-delay: 0.2s; }
-html.ui-motion .do-cascade .panel > *:nth-child(8) { animation-delay: 0.23s; }
-html.ui-motion .do-cascade .panel > *:nth-child(n + 9) { animation-delay: 0.26s; }
-@media (prefers-reduced-motion: reduce) {
-  html .do-cascade .panel > *,
-  html .do-cascade > .hw-day-block {
-    animation: none !important;
-  }
-}
-
-/* ==== Смена дня Пн–Пт: лёгкий сдвиг + каскад карточек ====
-   Откат: DAY_SWAP_MOTION = false (бэкап: ui-backups/day-swap-before-2026-10-05) */
-@keyframes dayInRight {
-  from {
-    opacity: 0;
-    transform: translate3d(20px, 8px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-@keyframes dayInLeft {
-  from {
-    opacity: 0;
-    transform: translate3d(-20px, 8px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-html.ui-motion .day-swap.day-swap-right > * {
-  animation: dayInRight 0.36s cubic-bezier(0.2, 0.85, 0.25, 1) both;
-}
-html.ui-motion .day-swap.day-swap-left > * {
-  animation: dayInLeft 0.36s cubic-bezier(0.2, 0.85, 0.25, 1) both;
-}
-html.ui-motion .day-swap > *:nth-child(1) { animation-delay: 0.02s; }
-html.ui-motion .day-swap > *:nth-child(2) { animation-delay: 0.05s; }
-html.ui-motion .day-swap > *:nth-child(3) { animation-delay: 0.08s; }
-html.ui-motion .day-swap > *:nth-child(4) { animation-delay: 0.11s; }
-html.ui-motion .day-swap > *:nth-child(5) { animation-delay: 0.14s; }
-html.ui-motion .day-swap > *:nth-child(6) { animation-delay: 0.17s; }
-html.ui-motion .day-swap > *:nth-child(7) { animation-delay: 0.2s; }
-html.ui-motion .day-swap > *:nth-child(8) { animation-delay: 0.23s; }
-html.ui-motion .day-swap > *:nth-child(n + 9) { animation-delay: 0.26s; }
-@media (prefers-reduced-motion: reduce) {
-  html .day-swap > * {
-    animation: none !important;
-  }
+@keyframes glyph-in {
+  from { opacity: 0; transform: rotate(-48deg) scale(.55); }
+  to { opacity: 1; transform: rotate(0) scale(1); }
 }
 
 /* ==== Скелетоны ДЗ (пока тянется с сервера) ==== */
@@ -3287,84 +3117,6 @@ html.ptr-on body {
 
   .tab-pane[data-tab='more'] .panel.more-v2 {
     max-width: 800px;
-  }
-}
-
-/* Личный кабинет: сводка студента */
-.cabinet-card {
-  margin-top: 12px;
-}
-
-.cabinet-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-
-.cabinet-head h3 {
-  margin: 0;
-  font-size: 16px;
-}
-
-.cabinet-head .muted {
-  font-size: 13px;
-  text-align: right;
-}
-
-.cabinet-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.cabinet-stat {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 10px 6px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
-  text-align: center;
-  min-width: 0;
-}
-
-.cabinet-stat strong {
-  font-size: 20px;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.cabinet-stat span {
-  font-size: 11px;
-  line-height: 1.2;
-  color: var(--muted);
-}
-
-.cabinet-stat.is-avg strong {
-  color: var(--accent);
-}
-
-.cabinet-stat.is-bad strong {
-  color: #b42318;
-}
-
-.cabinet-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.cabinet-actions .btn {
-  flex: 1 1 auto;
-}
-
-@media (max-width: 420px) {
-  .cabinet-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -4677,96 +4429,6 @@ html[data-theme='dark'] .home-feed-due.is-overdue {
   accent-color: var(--accent);
 }
 
-/* ── «Итоговые» в дневнике студента ──────────────────────────── */
-.final-summary {
-  padding: 14px 14px 12px;
-}
-
-.final-summary-top {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  text-align: center;
-}
-
-.final-summary-label {
-  display: block;
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.final-summary-value {
-  display: block;
-  margin-top: 2px;
-  font-size: 22px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-}
-
-.final-summary-value.is-bad {
-  color: #c43737;
-}
-
-.final-note {
-  margin: 10px 0 0;
-  font-size: 11px;
-  line-height: 1.35;
-  text-align: center;
-}
-
-.final-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 11px 14px;
-}
-
-.final-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.final-subject {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.final-meta {
-  font-size: 11.5px;
-}
-
-.final-side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 1px;
-  flex: 0 0 auto;
-}
-
-.final-avg {
-  font-size: 18px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-}
-
-.final-projected {
-  font-size: 10.5px;
-  white-space: nowrap;
-}
-
-@media (max-width: 380px) {
-  .final-summary-value {
-    font-size: 19px;
-  }
-}
-
 /* ================= Учёба: единый ритм отступов ================= */
 .study-panel {
   padding-top: 4px;
@@ -4813,397 +4475,6 @@ html[data-theme='dark'] .home-feed-due.is-overdue {
   padding: 0 8px;
 }
 
-.diary-switch {
-  display: flex;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 12px;
-  background: var(--accent-soft);
-}
-
-.diary-switch .chip {
-  flex: 1 1 0;
-  border: 0;
-  background: transparent;
-  border-radius: 9px;
-  padding: 8px 10px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.diary-switch .chip.chip-active {
-  background: var(--surface);
-  color: var(--accent);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
-}
-
-.diary-summary {
-  display: flex;
-  align-items: stretch;
-  gap: 6px;
-  padding: 14px 10px;
-  margin-bottom: 0;
-}
-
-.diary-summary-cell {
-  flex: 1 1 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  min-width: 0;
-}
-
-.diary-summary-cell + .diary-summary-cell {
-  border-left: 1px solid var(--line);
-}
-
-.diary-summary-label {
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.diary-summary-value {
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.diary-summary-value.is-5 { color: #1f8a4c; }
-.diary-summary-value.is-4 { color: #2b6cb0; }
-.diary-summary-value.is-3 { color: #b7791f; }
-.diary-summary-value.is-2 { color: #c0392b; }
-
-/* Предмет: заголовок-кнопка, внутри — оценки */
-/* ── Раскрытие предмета: плавно, без перерисовки страницы ───────────── */
-.subject-body {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition: grid-template-rows 0.3s cubic-bezier(0.22, 0.85, 0.25, 1), opacity 0.2s ease;
-}
-
-.subject-card.is-open .subject-body {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-
-.subject-body-inner {
-  overflow: hidden;
-  min-height: 0;
-}
-
-.subject-head {
-  transition: background-color 0.2s ease;
-}
-
-.subject-chevron {
-  display: inline-block;
-  transition: transform 0.28s cubic-bezier(0.22, 0.85, 0.25, 1);
-}
-
-.subject-card.is-open .subject-chevron {
-  transform: rotate(180deg);
-}
-
-/* Скелетон, пока оценки грузятся: не белое поле, а намёк на карточки */
-.diary-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 4px 0;
-}
-
-.diary-skeleton-row {
-  height: 58px;
-  border-radius: 14px;
-  background: linear-gradient(90deg, rgba(148, 163, 184, 0.12), rgba(148, 163, 184, 0.24), rgba(148, 163, 184, 0.12));
-  background-size: 200% 100%;
-  animation: diary-skeleton-shift 1.3s ease-in-out infinite;
-}
-
-@keyframes diary-skeleton-shift {
-  0% { background-position: 200% 0; }
-  100% { background-position: -100% 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .subject-body,
-  .subject-head,
-  .subject-chevron {
-    transition: none;
-  }
-  .diary-skeleton-row {
-    animation: none;
-  }
-}
-.subject-card {
-  padding: 0;
-  margin-bottom: 0;
-  overflow: hidden;
-}
-
-.subject-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 13px 14px;
-  border: 0;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
-  color: inherit;
-}
-
-.subject-head.is-open {
-  background: color-mix(in srgb, var(--accent-soft) 45%, transparent);
-}
-
-.subject-head-main {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.subject-name {
-  font-size: 14.5px;
-  font-weight: 650;
-  line-height: 1.3;
-}
-
-.subject-meta {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.subject-meta-sep {
-  opacity: 0.6;
-}
-
-.subject-head-side {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.subject-avg {
-  font-size: 15px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  min-width: 38px;
-  text-align: right;
-}
-
-.subject-avg.is-5 { color: #1f8a4c; }
-.subject-avg.is-4 { color: #2b6cb0; }
-.subject-avg.is-3 { color: #b7791f; }
-.subject-avg.is-2 { color: #c0392b; }
-.subject-avg.is-empty { color: var(--muted); font-weight: 500; }
-
-.subject-chevron {
-  font-size: 10px;
-  color: var(--muted);
-  width: 12px;
-  text-align: center;
-}
-
-.subject-marks {
-  display: flex;
-  flex-direction: column;
-  border-top: 1px solid var(--line);
-}
-
-.subject-mark-row {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 10px 14px;
-}
-
-.subject-mark-row + .subject-mark-row {
-  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
-}
-
-.mark-badge {
-  flex: 0 0 auto;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  display: grid;
-  place-items: center;
-  font-size: 13.5px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.mark-badge.grade-5 { background: rgba(31, 138, 76, 0.14); color: #1f8a4c; }
-.mark-badge.grade-4 { background: rgba(43, 108, 176, 0.13); color: #2b6cb0; }
-.mark-badge.grade-3 { background: rgba(183, 121, 31, 0.15); color: #b7791f; }
-.mark-badge.grade-bad { background: rgba(192, 57, 43, 0.13); color: #c0392b; }
-.mark-badge.mark-neutral { background: var(--accent-soft); color: var(--muted); }
-
-.subject-mark-main {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.subject-mark-kind {
-  font-size: 13px;
-  font-weight: 550;
-}
-
-.subject-mark-meta {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.subject-mark-comment {
-  flex: 0 1 auto;
-  max-width: 40%;
-  font-size: 11.5px;
-  color: var(--muted);
-  font-style: italic;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.subject-foot {
-  margin: 0;
-  padding: 9px 14px 11px;
-  font-size: 11.5px;
-  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
-}
-
-.diary-empty {
-  margin: 0;
-}
-/* ================= Итоговые: карточки с прогрессом ================= */
-.final-row {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  margin-bottom: 0;
-  padding: 13px 14px;
-}
-
-.final-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.final-subject {
-  font-size: 14px;
-  font-weight: 650;
-  line-height: 1.32;
-  min-width: 0;
-}
-
-.final-badge {
-  flex: 0 0 auto;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 3px 9px;
-  border-radius: 999px;
-  white-space: nowrap;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.final-badge.is-5 { background: rgba(31, 138, 76, 0.14); color: #1f8a4c; }
-.final-badge.is-4 { background: rgba(43, 108, 176, 0.13); color: #2b6cb0; }
-.final-badge.is-3 { background: rgba(183, 121, 31, 0.15); color: #b7791f; }
-.final-badge.is-2 { background: rgba(192, 57, 43, 0.13); color: #c0392b; }
-.final-badge.is-empty { background: var(--accent-soft); color: var(--muted); }
-
-.final-bar {
-  height: 5px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  overflow: hidden;
-}
-
-.final-bar-fill {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: var(--accent);
-  transition: width 300ms ease;
-}
-
-.final-bar-fill.is-5 { background: #1f8a4c; }
-.final-bar-fill.is-4 { background: #2b6cb0; }
-.final-bar-fill.is-3 { background: #b7791f; }
-.final-bar-fill.is-2 { background: #c0392b; }
-
-.final-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.final-avg-wrap {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  min-width: 0;
-}
-
-.final-avg {
-  font-size: 17px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.final-avg-label {
-  font-size: 11px;
-}
-
-.final-chips {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.final-chip {
-  font-size: 11px;
-  color: var(--muted);
-  background: var(--accent-soft);
-  border-radius: 999px;
-  padding: 3px 9px;
-  white-space: nowrap;
-}
-
-.final-chip.is-bad {
-  background: rgba(192, 57, 43, 0.12);
-  color: #c0392b;
-}
 /* ================= Роли в группе ================= */
 .staff-card {
   display: flex;

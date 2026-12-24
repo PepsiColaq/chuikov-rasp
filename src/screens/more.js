@@ -7,6 +7,7 @@
 import { SELECTED_GROUP_KEY, applyTheme, state, toggleTheme } from '../lib/app-state.js'
 import { renderAdminFreeRooms, renderAdminPanel, renderLegalDoc, renderOverridesTab } from './admin.js'
 import { icon } from '../lib/mobile-ui.js'
+import { marksSummary, summarizeMarks } from '../lib/diary.js'
 import { MORE_UI_V2, NAV_ICONS, NAV_WITH_ICONS, PROFILE_AVATARS, ROLE_LABEL } from '../lib/constants.js'
 import { flash, hapticTap, motionOk, paintFlashSlot, showToast } from '../lib/ui-feedback.js'
 import { isIosDevice, isStandaloneApp, renderInstallCard, setInstallHelpOpen, tryNativeInstall } from '../lib/install.js'
@@ -124,13 +125,7 @@ export function renderCabinetCard(session) {
 
   const box = el('div', { className: 'card cabinet-card' })
   const body = el('div', { className: 'cabinet-body', text: 'Считаем…' })
-  box.append(
-    el('div', { className: 'cabinet-head' }, [
-      el('h3', { text: 'Личный кабинет' }),
-      el('span', { className: 'muted', text: String(session.label || '').replace(/^null$/i, '') }),
-    ]),
-    body,
-  )
+  box.append(body)
 
   listMyMarks()
     .then((rows) => {
@@ -145,43 +140,17 @@ export function renderCabinetCard(session) {
         )
         return
       }
-      const grades = list
-        .map((r) => Number(r.grade))
-        .filter((n) => Number.isFinite(n) && n >= 2 && n <= 5)
-      const avg = grades.length
-        ? (grades.reduce((a, b) => a + b, 0) / grades.length).toFixed(2)
-        : '—'
-      const absent = list.filter((r) => {
-        const att = String(r.attendance || '')
-        return att && att !== 'present'
-      }).length
-      const subjects = new Set(list.map((r) => String(r.subject || '').trim()).filter(Boolean))
-
-      const stat = (value, caption, tone) =>
-        el('div', { className: `cabinet-stat${tone ? ` is-${tone}` : ''}` }, [
-          el('strong', { text: String(value) }),
-          el('span', { text: caption }),
-        ])
-
       body.replaceChildren(
-        el('div', { className: 'cabinet-stats' }, [
-          stat(avg, 'средний балл', 'avg'),
-          stat(grades.length, 'оценок'),
-          stat(absent, 'пропусков', absent ? 'bad' : ''),
-          stat(subjects.size, 'предметов'),
-        ]),
-        el('div', { className: 'cabinet-actions' }, [
-          el('button', {
-            type: 'button',
-            className: 'btn secondary',
-            text: 'Открыть дневник',
-            onClick: () => {
-              state.gradesMode = 'current'
-              state.studyMode = 'grades'
-              gotoTab('grades', { animate: true })
-            },
-          }),
-        ]),
+        marksSummary(summarizeMarks(list)),
+        el('button', {
+          type: 'button',
+          className: 'cabinet-open',
+          onClick: () => {
+            state.gradesMode = 'current'
+            state.studyMode = 'grades'
+            gotoTab('grades', { animate: true })
+          },
+        }, [icon('grades', 18), 'Открыть дневник', icon('next', 17)]),
       )
     })
     .catch((err) => {
@@ -937,7 +906,7 @@ export function renderMoreV2() {
         ])
       : el('div', { className: 'more-avatar', text: letter })
     panel.append(
-      el('div', { className: 'card more-profile-card more-profile-centered' }, [
+      el('div', { className: 'more-profile-card' }, [
         el('div', { className: 'more-profile' }, [
           avatarNode,
           el('div', { className: 'more-profile-meta' }, [
@@ -946,9 +915,9 @@ export function renderMoreV2() {
               el('span', { className: 'more-role-badge', text: roleText }),
               group ? el('span', { className: 'more-profile-group', text: group.name }) : null,
             ]),
+            renderProfileAvatarControls(session),
           ]),
         ]),
-        renderProfileAvatarControls(session),
       ]),
     )
     // У админа и кода старосты кабинета нет — renderCabinetCard вернёт null.
@@ -1880,16 +1849,15 @@ export function renderProfileAvatarControls(session) {
     el('button', {
       type: 'button',
       className: 'more-photo-link',
-      text: session.avatarUrl ? 'Сменить фото' : 'Поставить фото',
       onClick: () => file.click(),
-    }),
+    }, [icon('camera', 16), session.avatarUrl ? 'Сменить фото' : 'Поставить фото']),
   ]
   if (session.avatarUrl) {
     links.push(
-      el('span', { className: 'more-photo-sep', text: '·', 'aria-hidden': 'true' }),
       el('button', {
         type: 'button',
-        className: 'more-photo-link',
+        className: 'more-photo-link remove-photo',
+        'aria-label': 'Удалить фото',
         text: 'Удалить',
         onClick: async () => {
           if (!confirm('Удалить фото профиля?')) return

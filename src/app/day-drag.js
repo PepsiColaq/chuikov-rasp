@@ -157,7 +157,7 @@ export function wireDayDrag(strip, days, getPanel, commit) {
       targetIndex = idx
       highlight(idx)
     }
-    preview(dx)
+    if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) preview(dx)
     if (e.cancelable) e.preventDefault()
   }
 

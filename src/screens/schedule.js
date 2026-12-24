@@ -11,6 +11,7 @@ import { dayLabel, selectScheduleDate } from '../lib/time.js'
 import { WEEK_MAX, setScheduleView, state } from '../lib/app-state.js'
 import { clockNow } from '../lib/clock.js'
 import { attendanceSnapshot } from '../lib/attendance.js'
+import { disclosure } from '../lib/disclosure.js'
 import { flash, hapticTap, motionOk, textNode, showToast } from '../lib/ui-feedback.js'
 import { DAY_SWAP_MOTION, FORMATION_SKIP_SUBJECT, HW_EMPTY_QUIET, HW_TAB_BY_DAY, PROFILE_AVATARS } from '../lib/constants.js'
 import { collectHwPhotoEntries, renderHwAttachments } from '../features/lightbox.js'
@@ -44,7 +45,6 @@ const subtractMinutes = (...args) => hub.subtractMinutes(...args)
 const todayISO = (...args) => hub.todayISO(...args)
 const weekRangeLabel = (...args) => hub.weekRangeLabel(...args)
 const weekdayNumFromIso = (...args) => hub.weekdayNumFromIso(...args)
-const withTabScrollPreserved = (...args) => hub.withTabScrollPreserved(...args)
 
 /**
  * Статус «сейчас / дальше» для сегодняшнего дня.
@@ -320,6 +320,20 @@ export function renderDays({ allowGrid = false, showViewToggle = false } = {}) {
     hapticTap()
     state.daySwap = prev !== d && DAY_SWAP_MOTION && motionOk() ? (d > prev ? 'right' : 'left') : null
     state.day = d
+    // При обычном выборе дня оставляем кнопки на месте. Так сохраняются
+    // фокус, переход цвета и прокрутка. После выходного число кнопок может измениться.
+    const panel = strip.closest('.week-block')?.nextElementSibling
+    if (allowGrid && prev < 6 && panel) {
+      for (const button of strip.querySelectorAll('button[data-day]')) {
+        const active = Number(button.dataset.day) === d
+        button.classList.toggle('active', active)
+        button.setAttribute('aria-pressed', String(active))
+      }
+      panel.replaceWith(renderSchedule())
+      state.daySwap = null
+      if (state.studyMode === 'hw' || canGradeGroup(getSession(), state.groupId)) refreshTabPanes(['grades'])
+      return
+    }
     if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
     else {
       softUpdateNav()
@@ -675,87 +689,39 @@ export function renderLessonCard(lesson, dateStr, groupId, opts = {}) {
   }
 
   if (showHwToggle) {
-    // Раскрытие полностью пересобирает узел. Ищем свежий по исходному ID.
-    const currentBody = () => [...document.querySelectorAll('[data-hw-body]')]
-      .find((node) => node.dataset.hwBody === String(lesson.id))
     const quietEmpty = HW_EMPTY_QUIET && !hasHw
-    kids.push(
-      el(
-        'button',
-        {
-          type: 'button',
-          'aria-expanded': String(expanded),
-          className: hasHw
-            ? 'hw-toggle'
-            : quietEmpty
-              ? 'hw-toggle hw-toggle-quiet'
-              : 'hw-toggle hw-toggle-empty',
-          onClick: async () => {
-            const tabId = state.tab || 'schedule'
-            if (!motionOk()) {
-              if (expanded) state.expandedHw.delete(lesson.id)
-              else state.expandedHw.add(lesson.id)
-              withTabScrollPreserved(tabId, () => render({ force: true }))
-              return
-            }
-            if (expanded) {
-              const body = currentBody()
-              if (body?.classList.contains('hw-body-anim')) {
-                body.classList.remove('is-open')
-                await new Promise((resolve) => {
-                  const done = () => {
-                    body.removeEventListener('transitionend', done)
-                    resolve()
-                  }
-                  body.addEventListener('transitionend', done)
-                  window.setTimeout(resolve, 480)
-                })
-              }
-              state.expandedHw.delete(lesson.id)
-              state.hwExpandAnimId = null
-              withTabScrollPreserved(tabId, () => render({ force: true }))
-              return
-            }
-            state.expandedHw.add(lesson.id)
-            state.hwExpandAnimId = lesson.id
-            withTabScrollPreserved(tabId, () => render({ force: true }))
-            requestAnimationFrame(() => {
-              requestAnimationFrame(() => {
-                const body = currentBody()
-                body?.classList.add('is-open')
-                if (state.hwExpandAnimId === lesson.id) state.hwExpandAnimId = null
-              })
-            })
-          },
-        },
-        [
-          el('span', { className: 'hw-toggle-lead' }, [
-            hasHw ? renderHwToggleAvatar(hwList[0]) : null,
-            el('span', {
-              className: hasHw ? 'hw-label has' : 'hw-label empty',
-              text: hasHw
-                ? `${hwWord} · ${hwList.length}`
-                : quietEmpty
-                  ? editor
-                    ? `${hwWord} · добавить`
-                    : isSessionLesson
-                      ? `${hwWord.toLowerCase()} не отмечено`
-                      : 'нет ДЗ'
+    const toggle = el(
+      'button',
+      {
+        type: 'button',
+        className: hasHw
+          ? 'hw-toggle'
+          : quietEmpty
+            ? 'hw-toggle hw-toggle-quiet'
+            : 'hw-toggle hw-toggle-empty',
+      },
+      [
+        el('span', { className: 'hw-toggle-lead' }, [
+          hasHw ? renderHwToggleAvatar(hwList[0]) : null,
+          el('span', {
+            className: hasHw ? 'hw-label has' : 'hw-label empty',
+            text: hasHw
+              ? `${hwWord} · ${hwList.length}`
+              : quietEmpty
+                ? editor
+                  ? `${hwWord} · добавить`
                   : isSessionLesson
-                    ? `${hwWord} — не отмечено`
-                    : 'ДЗ не задано',
-            }),
-          ]),
-          el('span', { className: 'legacy-caret', text: expanded ? '▲' : '▼' }),
-          icon('down', 18),
-        ],
-      ),
+                    ? `${hwWord.toLowerCase()} не отмечено`
+                    : 'нет ДЗ'
+                : isSessionLesson
+                  ? `${hwWord} — не отмечено`
+                  : 'ДЗ не задано',
+          }),
+        ]),
+        icon('down', 18),
+      ],
     )
-  }
-
-  if (expanded && showHwToggle) {
-    const useAnim = motionOk()
-    const bodyKids = [
+    const build = () => el('div', { className: 'hw-body' }, [
       hasHw
         ? el('div', {}, renderInlineHwGroups(hwList, groupId, editor))
         : el('span', {
@@ -769,22 +735,13 @@ export function renderLessonCard(lesson, dateStr, groupId, opts = {}) {
                 : 'Домашнее задание не задано.',
           }),
       editor ? renderAddHwInline(groupId, lesson) : null,
-    ]
-    if (useAnim) {
-      const opening = state.hwExpandAnimId === lesson.id
-      kids.push(
-        el(
-          'div',
-          {
-            className: opening ? 'hw-body-anim' : 'hw-body-anim is-open',
-            dataset: { hwBody: String(lesson.id) },
-          },
-          [el('div', { className: 'hw-body-clip' }, [el('div', { className: 'hw-body' }, bodyKids)])],
-        ),
-      )
-    } else {
-      kids.push(el('div', { className: 'hw-body' }, bodyKids))
-    }
+    ])
+    const details = disclosure(toggle, expanded, build, (open) => {
+      if (open) state.expandedHw.add(lesson.id)
+      else state.expandedHw.delete(lesson.id)
+    })
+    details.body.dataset.hwBody = String(lesson.id)
+    kids.push(toggle, details.body)
   }
 
   return el(
@@ -1370,33 +1327,6 @@ export function renderSessionList() {
   const waves = sessionWavesForGroup(group.id)
   const status = sessionStatusForGroup(group.id, todayStr)
 
-  // Построение в списке «Сессия»: перед первой очной (не отменённой и не
-  // дистанционной) парой дня — как в обычном дне. Отмену на сегодня
-  // подтягиваем асинхронно, как и в недельном виде.
-  const formationByDate = new Map()
-  const hasFormation = groupHasFormation(group)
-  if (hasFormation) {
-    const byDate = new Map()
-    for (const r of rows) {
-      if (r.cancelled || r.remote) continue
-      if (!byDate.has(r.date)) byDate.set(r.date, [])
-      byDate.get(r.date).push(r)
-    }
-    const lead = formationLeadMinutes()
-    const todayRows = byDate.get(todayStr)
-    if (todayRows?.length) loadFormationDay(group.id, todayStr)
-    for (const [date, list] of byDate) {
-      const anchor = list[0]
-      formationByDate.set(date, {
-        anchor,
-        formStart: subtractMinutes(anchor.start, lead),
-        anchorStart: anchor.start,
-        leadMinutes: lead,
-        skipped: date === todayStr && !!state.formationDay?.cancelled,
-      })
-    }
-  }
-
   // Заголовок-плашка: что сейчас происходит.
   const headKids = [el('h3', { className: 'sess-title', text: 'Сессия' })]
   if (waves.length === 1) {
@@ -1465,22 +1395,6 @@ export function renderSessionList() {
       const cls = ['sess-row', r === upcoming ? 'is-upcoming' : '', past ? 'is-past' : '', isToday ? 'is-today' : '', r.cancelled ? 'is-cancelled' : '']
         .filter(Boolean)
         .join(' ')
-      // Построение: один раз на день, перед первой очной (не отменённой и не дистанционной) парой.
-      if (hasFormation) {
-        const f = formationByDate.get(r.date)
-        if (f && f.anchor === r) {
-          items.push(
-            el('div', {
-              className: `sess-formation${f.skipped ? ' is-cancelled' : ''}${past ? ' is-past' : ''}`,
-              dataset: { formationDate: r.date },
-            }, [
-              el('span', { className: 'sess-formation-time', text: f.formStart }),
-              el('span', { className: 'sess-formation-text', text: f.skipped ? 'Построение отменено' : 'Построение' }),
-              el('span', { className: 'sess-formation-tag', text: `${f.leadMinutes} мин до пары` }),
-            ]),
-          )
-        }
-      }
       items.push(
         el('button', {
           type: 'button',
@@ -1653,8 +1567,9 @@ export function renderMonthCalendar() {
           'aria-disabled': String(isWeekend),
           title: att ? `${formatDateRu(iso)} · ${attended ? 'был' : 'пропуск'}` : formatDateRu(iso),
           onClick: () => {
-            if (isWeekend) return
+            if (isWeekend || selected) return
             hapticTap()
+            state.daySwap = DAY_SWAP_MOTION && motionOk() ? (iso > selectedIso ? 'right' : 'left') : null
             state.weekOffset = weekOffset
             state.day = dow
             // Остаёмся в сетке: человек выбрал день внутри календаря, а не

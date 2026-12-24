@@ -1,4 +1,6 @@
-import { icon } from './lib/mobile-ui.js'
+import { icon, subjectLabel } from './lib/mobile-ui.js'
+import { marksSummary, scoreText, summarizeMarks } from './lib/diary.js'
+import { disclosure } from './lib/disclosure.js'
 import { el } from './lib/security.js'
 import {
   addGrade as addGradeRpc,
@@ -137,7 +139,7 @@ export function renderGradesTab(ctx) {
     return wrap
   }
   if (session.role === 'student') {
-    wrap.append(renderStudentDiary(ctx, session))
+    wrap.append(renderStudentDiary(ctx))
     return wrap
   }
   if (canGradeGroup(session, ctx.state.groupId)) {
@@ -258,331 +260,174 @@ function renderOwnCodeForm(ctx) {
   ])
 }
 
-function renderStudentDiary(ctx, session) {
-  const mode = ctx.state.gradesMode === 'final' ? 'final' : 'current'
+function renderStudentDiary(ctx) {
   const wrap = el('div', { className: 'diary' })
-  const switcher = el('div', { className: 'diary-switch' }, [
-    el('button', {
-      type: 'button',
-      className: `chip${mode === 'current' ? ' chip-active' : ''}`,
-      text: 'Текущие оценки',
-      onClick: () => {
-        ctx.state.gradesMode = 'current'
-        ctx.render()
-      },
-    }),
-    el('button', {
-      type: 'button',
-      className: `chip${mode === 'final' ? ' chip-active' : ''}`,
-      text: 'Итоговые',
-      onClick: () => {
-        ctx.state.gradesMode = 'final'
-        ctx.render()
-      },
-    }),
-  ])
-  wrap.append(switcher)
+  const summary = el('div', { className: 'card diary-summary', text: 'Загружаем оценки…' })
+  const body = el('div', { className: 'diary-body' })
+  let final = ctx.state.gradesMode === 'final'
+  let stats
+  const switcher = el('div', { className: 'diary-switch' })
+  const modes = ['Текущие оценки', 'Итоговые'].map((text, index) => el('button', {
+    type: 'button',
+    text,
+    'aria-pressed': String(final === Boolean(index)),
+    onClick: () => {
+      if (final === Boolean(index)) return
+      final = Boolean(index)
+      ctx.state.gradesMode = final ? 'final' : 'current'
+      modes.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)))
+      if (stats) paint()
+    },
+  }))
+  switcher.append(...modes)
+  wrap.append(summary, switcher, body)
 
-  const body = el('div', { text: 'Загружаем…' })
-  wrap.append(body)
-  // Один запрос на оба режима: «Итоговые» считаются из тех же строк.
-  listMyMarks()
-    .then((rows) => {
-      if (mode === 'final') paintFinal(body, rows)
-      else paintDiary(ctx, body, rows)
-    })
-    .catch((err) => {
-      body.replaceChildren(
-        el('p', { className: 'muted', text: err.message || 'Не удалось загрузить оценки' }),
-      )
-    })
+  function paint() {
+    summary.replaceChildren(marksSummary(stats, final))
+    if (final) paintFinal(body, stats.subjects)
+    else paintDiary(ctx, body, stats.subjects)
+  }
+
+  // Повторные переключения работают и без сети. Свежие данные приходят
+  // при обновлении панели, как и для остальных разделов «Учёбы».
+  listMyMarks().then(rows => {
+    if (!rows.length) {
+      wrap.replaceChildren(el('div', { className: 'card diary-empty' }, [
+        el('h3', { text: 'Оценок пока нет' }),
+        el('p', { className: 'muted', text: 'Здесь появятся оценки и отметки о посещении по каждому предмету.' }),
+      ]))
+      return
+    }
+    stats = summarizeMarks(rows)
+    stats.subjects.sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+    paint()
+  }).catch(err => {
+    wrap.replaceChildren(el('p', { className: 'muted', text: err.message || 'Не удалось загрузить оценки' }))
+  })
   return wrap
 }
 
-/** Средний балл → предполагаемая итоговая. 4.5 и выше — 5, 3.5 — 4 и т.д. */
 function projectedGrade(avg) {
-  if (!Number.isFinite(avg)) return null
-  if (avg >= 4.5) return 5
-  if (avg >= 3.5) return 4
-  if (avg >= 2.5) return 3
-  return 2
+  return Number.isFinite(avg) ? Math.round(avg) : null
 }
 
-/**
- * «Итоговые»: сводка по предметам — средний балл, сколько оценок, прогноз и пропуски.
- * Никаких новых запросов и таблиц: всё считается из тех же строк, что и текущие.
- */
-function paintFinal(body, rows) {
-  const list = Array.isArray(rows) ? rows : []
-  if (!list.length) {
-    body.replaceChildren(
-      el('div', { className: 'empty', text: 'Пока нет оценок — итоговым неоткуда взяться.' }),
-    )
-    return
-  }
-
-  const bySubject = new Map()
-  for (const row of list) {
-    const key = String(row.subject || 'Предмет').trim() || 'Предмет'
-    if (!bySubject.has(key)) {
-      bySubject.set(key, { grades: [], absent: 0, total: 0 })
-    }
-    const acc = bySubject.get(key)
-    acc.total += 1
-    const att = String(row.attendance || '')
-    if (att === 'absent' || att === 'sick') acc.absent += 1
-    const n = Number(row.grade)
-    if (Number.isFinite(n) && n >= 2 && n <= 5) acc.grades.push(n)
-  }
-
-  const subjects = [...bySubject.entries()].map(([subject, acc]) => {
-    const avg = acc.grades.length
-      ? acc.grades.reduce((a, b) => a + b, 0) / acc.grades.length
-      : NaN
-    return { subject, avg, count: acc.grades.length, absent: acc.absent, total: acc.total }
-  })
-  // Сначала предметы с оценками (по убыванию среднего не сортируем — алфавит понятнее)
-  subjects.sort((a, b) => {
-    if (a.count && !b.count) return -1
-    if (!a.count && b.count) return 1
-    return a.subject.localeCompare(b.subject, 'ru')
-  })
-
-  const graded = subjects.filter((s) => Number.isFinite(s.avg))
-  const overall = graded.length
-    ? graded.reduce((sum, s) => sum + s.avg, 0) / graded.length
-    : NaN
-  const absentTotal = subjects.reduce((sum, s) => sum + s.absent, 0)
-
-  const card = (s) => {
-    const projected = projectedGrade(s.avg)
-    // Шкала 2..5 → 0..100%: видно, сколько не хватает до следующей оценки.
-    const pct = Number.isFinite(s.avg) ? Math.max(0, Math.min(100, ((s.avg - 2) / 3) * 100)) : 0
-    const tone = projected ? ` is-${projected}` : ''
-    return el('div', { className: `card final-row${tone}` }, [
-      el('div', { className: 'final-head' }, [
-        el('span', { className: 'final-subject', text: s.subject }),
-        Number.isFinite(s.avg)
-          ? el('span', { className: `final-badge is-${projected}`, text: `итог ${projected}` })
-          : el('span', { className: 'final-badge is-empty', text: 'нет данных' }),
-      ]),
-      el('div', { className: 'final-bar' }, [
-        el('span', { className: `final-bar-fill${tone}`, style: `width:${pct.toFixed(1)}%` }),
-      ]),
-      el('div', { className: 'final-foot' }, [
-        el('span', { className: 'final-avg-wrap' }, [
-          el('strong', { className: 'final-avg', text: Number.isFinite(s.avg) ? s.avg.toFixed(2) : '—' }),
-          el('span', { className: 'final-avg-label muted', text: 'средний' }),
-        ]),
-        el('span', { className: 'final-chips' }, [
-          el('span', {
-            className: 'final-chip',
-            text: s.count ? `${s.count} ${plural(s.count)}` : 'оценок нет',
-          }),
-          s.absent ? el('span', { className: 'final-chip is-bad', text: `пропусков ${s.absent}` }) : null,
-        ]),
-      ]),
-    ])
-  }
-
-  body.replaceChildren(
-    el('div', { className: 'card final-summary' }, [
-      el('div', { className: 'final-summary-top' }, [
-        el('div', {}, [
-          el('span', { className: 'final-summary-label', text: 'Средний балл' }),
-          el('strong', {
-            className: 'final-summary-value',
-            text: Number.isFinite(overall) ? overall.toFixed(2) : '—',
-          }),
-        ]),
-        el('div', {}, [
-          el('span', { className: 'final-summary-label', text: 'Предметов' }),
-          el('strong', { className: 'final-summary-value', text: String(graded.length) }),
-        ]),
-        el('div', {}, [
-          el('span', { className: 'final-summary-label', text: 'Пропусков' }),
-          el('strong', {
-            className: `final-summary-value${absentTotal ? ' is-bad' : ''}`,
-            text: String(absentTotal),
-          }),
-        ]),
-      ]),
-      el('p', {
-        className: 'final-note muted',
-        text: 'Итог — это прогноз по среднему баллу, а не решение преподавателя. Округление: 4,5 и выше → 5.',
-      }),
-    ]),
-    ...subjects.map(card),
-  )
-}
-
-const SUBJECT_WORDS = ['оценка', 'оценки', 'оценок']
-
-function plural(n, forms = SUBJECT_WORDS) {
-  const abs = Math.abs(n) % 100
-  const last = abs % 10
-  if (abs > 10 && abs < 20) return forms[2]
+function plural(n, forms = ['оценка', 'оценки', 'оценок']) {
+  const last = n % 10
+  if (n % 100 > 10 && n % 100 < 20) return forms[2]
   if (last === 1) return forms[0]
   if (last >= 2 && last <= 4) return forms[1]
   return forms[2]
 }
 
-/** Какая оценка по среднему — «5» зелёная, «3» жёлтая, ниже — красная. */
-function avgTone(avg) {
-  if (!Number.isFinite(avg)) return ''
-  if (avg >= 4.5) return 'is-5'
-  if (avg >= 3.5) return 'is-4'
-  if (avg >= 2.5) return 'is-3'
-  return 'is-2'
+function paintFinal(body, subjects) {
+  // Предметы без оценок остаются в конце списка.
+  const sorted = [...subjects].sort((a, b) => Number(!a.grades.length) - Number(!b.grades.length))
+  const list = el('div', { className: 'card subject-list' })
+  for (const { name, average, grades, missed } of sorted) {
+    const grade = projectedGrade(average)
+    const details = grade ? [`Средний ${scoreText(average)}`, `${grades.length} ${plural(grades.length)}`] : ['Нет оценок']
+    if (missed) details.push(`${missed} ${plural(missed, ['пропуск', 'пропуска', 'пропусков'])}`)
+    list.append(el('div', { className: 'final-row' }, [
+      el('div', { className: 'subject-head-main' }, [
+        el('span', { className: 'subject-name', text: subjectLabel(name) }),
+        el('span', { className: 'subject-meta', text: details.join(' · ') }),
+      ]),
+      el('strong', {
+        className: 'final-badge ' + gradeChipClass(grade),
+        'aria-label': grade ? 'Прогноз ' + grade : 'Нет прогноза',
+        text: grade ?? '—',
+      }),
+    ]))
+  }
+  body.replaceChildren(
+    el('div', { className: 'final-note' }, [
+      icon('info', 17),
+      el('span', { text: 'Прогноз рассчитан по среднему баллу. Итоговую оценку ставит преподаватель.' }),
+    ]),
+    list,
+  )
 }
 
-/**
- * «Текущие оценки»: список предметов, каждый раскрывается в свои оценки.
- * Раскрытый предмет показывает дату, тип работы и отметку — как в обычном журнале.
- */
-function paintDiary(ctx, body, rows) {
-  body.replaceChildren()
-  if (!rows.length) {
-    body.append(
-      el('div', { className: 'card diary-empty' }, [
-        el('h3', { text: 'Оценок пока нет' }),
-        el('p', {
-          className: 'muted',
-          text: 'Как только преподаватель поставит первую отметку, она появится здесь по предметам.',
-        }),
-      ]),
-    )
-    return
+function subjectHistory(ctx, ordered, average) {
+  const grid = el('div', { className: 'subject-marks' })
+  const kinds = {
+    absent: 'Пропуск', sick: 'По болезни', duty: 'Наряд', event: 'Мероприятие',
+    excused: 'Освобождение', present: 'Присутствие',
   }
-
-  const bySubject = new Map()
-  for (const row of rows) {
-    const key = String(row.subject || 'Предмет').trim() || 'Предмет'
-    if (!bySubject.has(key)) bySubject.set(key, [])
-    bySubject.get(key).push(row)
+  for (const row of ordered) {
+    const att = String(row.attendance || '')
+    const hasGrade = row.grade != null && att === 'present'
+    const label = hasGrade ? String(row.grade) : attendanceShort(att) || '·'
+    const date = row.date ? ctx.formatDateRu(String(row.date).slice(0, 10)) : ''
+    const kind = hasGrade ? String(row.kind || '').trim() || 'Работа' : kinds[att] || 'Комментарий'
+    grid.append(el('div', { className: 'subject-mark-row' }, [
+      el('span', {
+        className: 'mark-badge ' + gradeChipClass(hasGrade ? Number(row.grade) : null, att),
+        text: label,
+      }),
+      el('span', { className: 'subject-mark-main' }, [
+        el('span', { className: 'subject-mark-kind', text: kind }),
+        el('span', { className: 'subject-mark-meta', text: [date, row.start].filter(Boolean).join(' · ') }),
+        row.comment ? el('span', { className: 'subject-mark-comment', text: row.comment }) : null,
+      ]),
+    ]))
   }
+  if (Number.isFinite(average)) {
+    grid.append(el('div', { className: 'subject-foot', text: 'Прогноз итоговой оценки · ' + projectedGrade(average) }))
+  }
+  return grid
+}
 
-  const nums = rows.map((r) => Number(r.grade)).filter((n) => n >= 2 && n <= 5)
-  const avg = nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : NaN
-  const absences = rows.filter((r) => ['absent', 'sick'].includes(String(r.attendance || ''))).length
-
-  body.append(
-    el('div', { className: 'card diary-summary' }, [
-      el('div', { className: 'diary-summary-cell' }, [
-        el('span', { className: 'diary-summary-label', text: 'Средний балл' }),
-        el('strong', {
-          className: `diary-summary-value ${avgTone(avg)}`,
-          text: Number.isFinite(avg) ? avg.toFixed(2) : '—',
-        }),
-      ]),
-      el('div', { className: 'diary-summary-cell' }, [
-        el('span', { className: 'diary-summary-label', text: 'Предметов' }),
-        el('strong', { className: 'diary-summary-value', text: String(bySubject.size) }),
-      ]),
-      absences
-        ? el('div', { className: 'diary-summary-cell' }, [
-            el('span', { className: 'diary-summary-label', text: 'Пропусков' }),
-            el('strong', { className: 'diary-summary-value is-2', text: String(absences) }),
-          ])
-        : null,
-    ]),
-  )
-
-  const subjects = [...bySubject.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ru'))
-  const opened = String(ctx.state.openSubject || '')
-
-  for (const [subject, list] of subjects) {
-    const ordered = [...list].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))
-    const sNums = ordered.map((r) => Number(r.grade)).filter((n) => n >= 2 && n <= 5)
-    const sAvg = sNums.length ? sNums.reduce((a, b) => a + b, 0) / sNums.length : NaN
-    const isOpen = opened === subject
-
+function paintDiary(ctx, body, subjects) {
+  const list = el('div', { className: 'card subject-list' })
+  let active
+  for (const { name, entries, average, grades, missed } of subjects) {
+    const ordered = [...entries].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))
+    const recent = ordered.filter(r => Number(r.grade) >= 2 && Number(r.grade) <= 5).slice(-5)
+    const meta = el('span', { className: 'subject-meta' })
+    if (grades.length) {
+      if (grades.length > recent.length) meta.append(el('span', { text: '+' + (grades.length - recent.length) }))
+      for (const { grade } of recent) {
+        meta.append(el('span', { className: 'mini-grade ' + gradeChipClass(Number(grade)), text: grade }))
+      }
+    } else {
+      meta.append('Нет оценок')
+    }
+    if (missed) meta.append(el('span', {
+      className: 'score-warning',
+      text: `${missed} ${plural(missed, ['пропуск', 'пропуска', 'пропусков'])}`,
+    }))
     const head = el('button', {
-      type: 'button',
-      className: isOpen ? 'subject-head is-open' : 'subject-head',
-      onClick: () => {
-        haptic()
-        ctx.state.openSubject = isOpen ? '' : subject
-        ctx.render()
-      },
+      type: 'button', className: 'subject-head', onClick: haptic,
+      'aria-label': [
+        subjectLabel(name),
+        `${grades.length} ${plural(grades.length)}`,
+        `${entries.length} ${plural(entries.length, ['запись', 'записи', 'записей'])}`,
+        missed ? `Пропусков ${missed}` : '',
+        'Средний балл ' + scoreText(average),
+      ].filter(Boolean).join(', '),
     }, [
       el('span', { className: 'subject-head-main' }, [
-        el('span', { className: 'subject-name', text: subject }),
-        el('span', { className: 'subject-meta' }, [
-          el('span', { text: `${sNums.length} ${plural(sNums.length)}` }),
-          ordered.length ? el('span', { className: 'subject-meta-sep', text: '·' }) : null,
-          ordered.length
-            ? el('span', { text: `${ordered.length} ${plural(ordered.length, ['запись', 'записи', 'записей'])}` })
-            : null,
-        ]),
+        el('span', { className: 'subject-name', text: subjectLabel(name) }), meta,
       ]),
-      el('span', { className: 'subject-head-side' }, [
-        sNums.length
-          ? el('span', { className: `subject-avg ${avgTone(sAvg)}`, text: sAvg.toFixed(2) })
-          : el('span', { className: 'subject-avg is-empty', text: '—' }),
-        el('span', { className: 'subject-chevron', text: isOpen ? '▴' : '▾' }),
-      ]),
+      el('span', {
+        className: 'subject-avg ' + gradeChipClass(projectedGrade(average)),
+        'aria-label': 'Средний балл ' + scoreText(average),
+        text: scoreText(average),
+      }),
+      icon('down', 17),
     ])
-
-    const card = el('div', { className: isOpen ? 'card subject-card is-open' : 'card subject-card' }, [head])
-
-    if (isOpen) {
-      const grid = el('div', { className: 'subject-marks' })
-      for (const row of ordered) {
-        const att = String(row.attendance || '')
-        const hasGrade = row.grade != null && att === 'present'
-        // Без явки и без оценки — только комментарий, «плюс» не выдумываем.
-        const label = hasGrade ? String(row.grade) : attendanceShort(att) || '·'
-        const dateLabel = row.date ? ctx.formatDateRu(String(row.date).slice(0, 10)) : ''
-        const kind = hasGrade
-          ? String(row.kind || '').trim()
-          : att === 'absent'
-            ? 'пропуск'
-            : att === 'sick'
-              ? 'по болезни'
-              : att === 'duty'
-                ? 'наряд'
-                : att === 'event'
-                  ? 'мероприятие'
-                  : att === 'excused'
-                    ? 'освобождение'
-                    : att === 'present'
-                      ? 'был(а)'
-                      : 'комментарий'
-        grid.append(
-          el('div', { className: 'subject-mark-row' }, [
-            el('span', {
-              className: `mark-badge ${gradeChipClass(hasGrade ? Number(row.grade) : null, att)}`,
-              text: label,
-            }),
-            el('span', { className: 'subject-mark-main' }, [
-              el('span', { className: 'subject-mark-kind', text: kind || (hasGrade ? 'работа' : '') }),
-              el('span', { className: 'subject-mark-meta' }, [
-                el('span', { text: dateLabel }),
-                row.start ? el('span', { className: 'subject-meta-sep', text: '·' }) : null,
-                row.start ? el('span', { text: row.start }) : null,
-              ]),
-            ]),
-            row.comment
-              ? el('span', { className: 'subject-mark-comment', text: row.comment, title: row.comment })
-              : null,
-          ]),
-        )
-      }
-      card.append(grid)
-      if (sNums.length) {
-        card.append(
-          el('p', {
-            className: 'subject-foot muted',
-            text: `Средний по предмету: ${sAvg.toFixed(2)} · итог ≈ ${projectedGrade(sAvg)}`,
-          }),
-        )
-      }
-    }
-    body.append(card)
+    const isOpen = ctx.state.openSubject === name
+    const details = disclosure(head, isOpen, () => subjectHistory(ctx, ordered, average), open => {
+      if (open) active?.setOpen(false)
+      active = open ? details : null
+      ctx.state.openSubject = open ? name : ''
+    })
+    if (isOpen) active = details
+    list.append(el('div', { className: 'subject-card' }, [head, details.body]))
   }
+  body.replaceChildren(list)
 }
-
 
 function haptic() {
   try {

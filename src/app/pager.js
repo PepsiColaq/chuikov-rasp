@@ -5,7 +5,7 @@
 // синхронизации, её дёргают отовсюду.
 
 import { state } from '../lib/app-state.js'
-import { DAY_SWAP_MOTION, HW_TAB_BY_DAY, TAB_ORDER } from '../lib/constants.js'
+import { HW_TAB_BY_DAY, TAB_ORDER } from '../lib/constants.js'
 import { flash, hapticTap, motionOk } from '../lib/ui-feedback.js'
 import { dateForWeekday, formatDateRu, weekdayFromISO } from '../lib/time.js'
 import { renderHome } from '../features/news.js'
@@ -184,8 +184,6 @@ export function journalCtx() {
       const prev = Number(state.day)
       const next = Number(d)
       if (!next || next === prev) return
-      if (DAY_SWAP_MOTION && motionOk()) state.daySwap = next > prev ? 'right' : 'left'
-      else state.daySwap = null
       state.day = next
       refreshTabPanes(['grades', 'schedule'])
       softUpdateNav()
@@ -197,15 +195,17 @@ export function renderTabBody(tabId, group, opts = {}) {
   const consumeCascade = opts.cascade === undefined
   const wantCascade = consumeCascade ? state.cascade : !!opts.cascade
   if (consumeCascade) state.cascade = false
-  const cascade = wantCascade && motionOk()
+  const cascade = tabId !== 'schedule' && wantCascade && motionOk()
   const wrap = el('div', { className: cascade ? 'tab-pane-inner do-cascade' : 'tab-pane-inner' })
   const heading = { grades: 'Учёба', teachers: 'Справочник', more: 'Профиль' }[tabId]
   if (heading && (tabId !== 'more' || !state.moreScreen)) {
     wrap.append(el('div', { className: 'screen-head mobile-only' }, [el('h2', { text: heading })]))
   }
   if (tabId === 'home') wrap.append(renderHome())
-  else if (tabId === 'schedule') wrap.append(renderDays({ allowGrid: true, showViewToggle: true }), renderSchedule())
-  else if (tabId === 'grades') wrap.append(renderStudyTab())
+  else if (tabId === 'schedule') {
+    wrap.append(renderDays({ allowGrid: true, showViewToggle: true }))
+    if (state.scheduleView !== 'session') wrap.append(renderSchedule())
+  } else if (tabId === 'grades') wrap.append(renderStudyTab())
   else if (tabId === 'teachers') wrap.append(renderTeachersTab())
   // Старые id: панелей для них больше нет, но внутренние вызовы остались рабочими
   else if (tabId === 'hw') wrap.append(renderDays(), renderHwTab())

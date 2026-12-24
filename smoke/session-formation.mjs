@@ -5,7 +5,8 @@
 //     за 15 минут до пары и разделитель «15 мин до пары»;
 //   • плашка «Дальше · Построение · через …» работает и в сессию;
 //   • дистанционная сессионная пара построение не включает;
-//   • отменённая через замену сессионная пара построение не включает.
+//   • отменённая через замену сессионная пара построение не включает;
+//   • в списке сессии видны только сами экзамены, а построение доступно по дате.
 import { JSDOM } from 'jsdom'
 import fs from 'node:fs'
 
@@ -20,6 +21,7 @@ const html = fs
 const SNAP_RAW = fs.readFileSync(ROOT + 'smoke/session-snap.json', 'utf8')
 const GROUP_ID = 'g_0903_пд3'
 
+const windows = []
 let failed = 0
 const ok = (m) => console.log('✅ ' + m)
 const bad = (m) => {
@@ -45,6 +47,8 @@ function boot({ freezeAt, view = 'simple', picked = true, snap = SNAP_RAW } = {}
     pretendToBeVisual: true,
   })
   const w = dom.window
+  windows.push(w)
+  w.scrollTo = () => {}
   w.matchMedia = (q) => ({
     matches: false, media: q, addEventListener() {}, removeEventListener() {},
     addListener() {}, removeListener() {},
@@ -162,23 +166,30 @@ console.log('\n── 4. Отменённая сессионная пара — 
 }
 
 // ═══════════════════════════════════════════════════════════════════
-console.log('\n── 5. Список «Сессия»: построение перед очной парой ──')
+console.log('\n── 5. Список «Сессия» без построений, в расписании по дням они остаются ──')
 {
-  const { w } = boot({ freezeAt: new Date('2026-12-15T12:00:00+03:00').getTime(), view: 'session' })
+  const { w } = boot({ freezeAt: new Date('2026-12-23T12:00:00+03:00').getTime(), view: 'session' })
   await tick(1800)
   const doc = w.document
   await goSchedule(w)
-  const row = doc.querySelector('#app .sess-formation')
-  check(!!row, 'строка «Построение» есть в списке «Сессия»')
-  if (row) {
-    const text = row.textContent || ''
-    check(/11:35/.test(text), 'время построения 11:35 (за 15 мин до 11:50)')
-    check(/Построение/.test(text), 'текст «Построение»')
-    check(/15 мин до пары/.test(text), 'подпись «15 мин до пары»')
+  const schedule = doc.querySelector('.tab-pane[data-tab="schedule"]')
+  check(!schedule.querySelector('.sess-formation, .lesson-formation'), 'в «Сессии» нет карточек построения')
+  const rows = [...schedule.querySelectorAll('.sess-row')]
+  const expected = JSON.parse(SNAP_RAW).sessionLessons.filter(l => l.groupId === GROUP_ID)
+  check(rows.length === expected.length && rows.length > 0, 'все сессионные пары на месте')
+  for (const [date, time] of [['25.12.2026', '10:20'], ['11.01.2027', '13:20']]) {
+    const row = rows.find(b => b.title.includes(date))
+    check(row?.textContent.includes(time), date + ' — время пары сохранено')
   }
-  check(doc.querySelectorAll('#app .sess-row').length > 0, 'сессионные пары на месте')
+  rows.find(b => b.title.includes('25.12.2026'))?.click()
+  check(doc.querySelector('[data-view-mode="simple"].active') &&
+    doc.querySelector('.lesson-formation')?.textContent.includes('10:05'), 'из списка открывается неделя с построением')
+  doc.querySelector('[data-view-mode="grid"]')?.click()
+  check(doc.querySelector('.cal-card') &&
+    doc.querySelector('.lesson-formation')?.textContent.includes('10:05'), 'в сетке есть построение')
 }
 
+for (const w of windows) w.close()
 if (failed) {
   console.log(`\n❌ Провалено проверок: ${failed}`)
   process.exit(1)

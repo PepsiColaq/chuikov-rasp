@@ -6,7 +6,8 @@
 
 import { SELECTED_GROUP_KEY, state } from '../lib/app-state.js'
 import { ensureOverrideDraft, overrideIsActiveForList } from './schedule.js'
-import { flash, motionOk, showToast } from '../lib/ui-feedback.js'
+import { disclosure } from '../lib/disclosure.js'
+import { flash, showToast } from '../lib/ui-feedback.js'
 import { ATT_LABEL, AUDIT_FILTERS, AUDIT_TITLES } from '../lib/constants.js'
 import { el } from '../lib/security.js'
 import { ALL_GROUPS_ID, addStarostaCode, banStarostaCode, cleanupOldData, clearOverride, createGroup, deactivateGroup, deleteSessionBatch, fetchAuditLog, fetchSiteStats, findFreeRooms, getAppSettings, getDb, getGroup, getLessons, getSession, getSessionInfo, getSessionLessons, importSessionLessons, isSiteEnabled, listDayPairSlots, listGroups, listStarostaCodes, renameStarostaLabel, resetSemester, revokeStarostaCode, setAdminDisplayName, setAppSettings, setCodeCompareGroups, setCodeCompareSession, setCodeFreeRooms, setFullTeacherNames, setOverride, setSiteEnabled, setStarostaRoleTitle, unbanStarostaCode, undoAudit } from '../lib/store.js'
@@ -37,7 +38,6 @@ const teacherDateLabel = (...args) => hub.teacherDateLabel(...args)
 const todayISO = (...args) => hub.todayISO(...args)
 const typeLabel = (...args) => hub.typeLabel(...args)
 const weekdayFromISO = (...args) => hub.weekdayFromISO(...args)
-const withTabScrollPreserved = (...args) => hub.withTabScrollPreserved(...args)
 
 export function renderAdminFreeRooms() {
   if (!state.freeRoomsDate) state.freeRoomsDate = todayISO()
@@ -425,103 +425,21 @@ export function renderGroupPicker() {
   return wrap
 }
 
-export function isAdminSectionOpen(id) {
-  return state.adminOpen instanceof Set && state.adminOpen.has(id)
-}
-
-export async function toggleAdminSection(id) {
-  if (!(state.adminOpen instanceof Set)) state.adminOpen = new Set()
-  const tabId = 'more'
-  const wasOpen = state.adminOpen.has(id)
-
-  if (!motionOk()) {
-    if (wasOpen) state.adminOpen.delete(id)
-    else state.adminOpen.add(id)
-    withTabScrollPreserved(tabId, () => render({ force: true }))
-    return
-  }
-
-  if (wasOpen) {
-    const body = document.querySelector(`[data-admin-acc-body="${CSS.escape(String(id))}"]`)
-    if (body?.classList.contains('admin-acc-anim')) {
-      body.classList.remove('is-open')
-      await new Promise((resolve) => {
-        const done = () => {
-          body.removeEventListener('transitionend', done)
-          resolve()
-        }
-        body.addEventListener('transitionend', done)
-        window.setTimeout(resolve, 480)
-      })
-    }
-    state.adminOpen.delete(id)
-    state.adminExpandAnimId = null
-    withTabScrollPreserved(tabId, () => render({ force: true }))
-    return
-  }
-
-  state.adminOpen.add(id)
-  state.adminExpandAnimId = id
-  withTabScrollPreserved(tabId, () => render({ force: true }))
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-      const body = document.querySelector(`[data-admin-acc-body="${CSS.escape(String(id))}"]`)
-      body?.classList.add('is-open')
-      // Доскроллить к секции, если уехала вниз — но НЕ наверх страницы
-      const sec = document.getElementById(`admin-acc-${id}`)
-      if (sec) {
-        try {
-          sec.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-        } catch {
-          /* ignore */
-        }
-      }
-      if (state.adminExpandAnimId === id) state.adminExpandAnimId = null
-    })
-  })
-}
-
-/** Секция админки: заголовок как у ДЗ — тап раскрывает содержимое */
-export function wrapAdminAcc(id, title, bodyNodes) {
-  const open = isAdminSectionOpen(id)
-  const kids = Array.isArray(bodyNodes) ? bodyNodes : bodyNodes ? [bodyNodes] : []
-  const head = el(
-    'button',
-    {
-      type: 'button',
-      className: `admin-acc-head${open ? ' is-open' : ''}`,
-      'aria-expanded': open ? 'true' : 'false',
-      onClick: () => {
-        toggleAdminSection(id)
-      },
+/** Создаём только содержимое выбранного раздела, сохраняя ввод в соседних формах. */
+export function wrapAdminAcc(id, title, build) {
+  const head = el('button', { type: 'button', className: 'admin-acc-head' }, [
+    el('span', { className: 'admin-acc-title', text: title }),
+    icon('down', 18),
+  ])
+  const details = disclosure(head, state.adminOpen.has(id),
+    () => el('div', { className: 'admin-acc-body' }, build()),
+    (open) => {
+      if (open) state.adminOpen.add(id)
+      else state.adminOpen.delete(id)
     },
-    [
-      el('span', { className: 'admin-acc-title', text: title }),
-      el('span', { className: 'admin-acc-mark', text: open ? '▾' : '▸', 'aria-hidden': 'true' }),
-    ],
   )
-  const block = el('div', {
-    className: `admin-acc${open ? ' is-open' : ''}`,
-    id: `admin-acc-${id}`,
-  }, [head])
-  if (open && kids.length) {
-    if (motionOk()) {
-      const opening = state.adminExpandAnimId === id
-      block.append(
-        el(
-          'div',
-          {
-            className: opening ? 'admin-acc-anim' : 'admin-acc-anim is-open',
-            dataset: { adminAccBody: String(id) },
-          },
-          [el('div', { className: 'admin-acc-clip' }, [el('div', { className: 'admin-acc-body' }, kids)])],
-        ),
-      )
-    } else {
-      block.append(el('div', { className: 'admin-acc-body' }, kids))
-    }
-  }
-  return block
+  details.body.dataset.adminAccBody = id
+  return el('div', { className: 'admin-acc', id: 'admin-acc-' + id }, [head, details.body])
 }
 
 /** Обёртка «сохранить и перерисовать» с единой обработкой ошибок. */
@@ -1207,13 +1125,13 @@ export function renderAdminPanel() {
   box.append(adminNameForm)
 
   // —— Посещения (спойлер)
-  if (isAdminSectionOpen('stats')) {
+  box.append(wrapAdminAcc('stats', 'Посещения', () => {
     const statsCard = el('div', {
       className: 'muted',
       style: 'padding:10px;border:1px solid var(--line);border-radius:8px',
       text: 'Статистика: загружаем…',
     })
-    box.append(wrapAdminAcc('stats', 'Посещения', [statsCard]))
+
     fetchSiteStats()
       .then((st) => {
         if (!st) {
@@ -1243,19 +1161,16 @@ export function renderAdminPanel() {
       .catch((err) => {
         statsCard.textContent = err.message || 'Не удалось загрузить статистику'
       })
-  } else {
-    box.append(wrapAdminAcc('stats', 'Посещения', null))
-  }
+    return [statsCard]
+  }))
 
   // —— Свободные аудитории (как поиск препода, только для админа)
-  if (isAdminSectionOpen('rooms')) {
-    box.append(wrapAdminAcc('rooms', 'Свободные аудитории', [renderAdminFreeRooms()]))
-  } else {
-    box.append(wrapAdminAcc('rooms', 'Свободные аудитории', null))
-  }
+  box.append(wrapAdminAcc('rooms', 'Свободные аудитории', () => {
+    return [renderAdminFreeRooms()]
+  }))
 
   // —— Кому выдать доступ к свободным аудиториям
-  if (isAdminSectionOpen('roomsAccess')) {
+  box.append(wrapAdminAcc('roomsAccess', 'Доступ к аудиториям', () => {
     const accessBody = el('div', { className: 'admin-people-tools' })
     const accessSearch = el('input', {
       type: 'search',
@@ -1329,14 +1244,13 @@ export function renderAdminPanel() {
       el('div', { className: 'field' }, [el('label', { text: 'Поиск' }), accessSearch]),
       accessList,
     )
-    box.append(wrapAdminAcc('roomsAccess', 'Доступ к аудиториям', [accessBody]))
+
     paintAccess()
-  } else {
-    box.append(wrapAdminAcc('roomsAccess', 'Доступ к аудиториям', null))
-  }
+    return [accessBody]
+  }))
 
   // —— Кому выдать сравнение групп (отдельное право, как аудитории)
-  if (isAdminSectionOpen('compareAccess')) {
+  box.append(wrapAdminAcc('compareAccess', 'Доступ к сравнению групп', () => {
     const cmpBody = el('div', { className: 'admin-people-tools' })
     const cmpSearch = el('input', {
       type: 'search',
@@ -1409,15 +1323,14 @@ export function renderAdminPanel() {
       el('div', { className: 'field' }, [el('label', { text: 'Поиск' }), cmpSearch]),
       cmpList,
     )
-    box.append(wrapAdminAcc('compareAccess', 'Доступ к сравнению групп', [cmpBody]))
+
     paintCmp()
-  } else {
-    box.append(wrapAdminAcc('compareAccess', 'Доступ к сравнению групп', null))
-  }
+    return [cmpBody]
+  }))
 
   // —— Кому выдать сравнение сессий (кнопка идёт сразу под сравнением групп)
   const sessionHasData = getDb()?.sessionLessons?.length > 0
-  if (isAdminSectionOpen('sessionAccess')) {
+  box.append(wrapAdminAcc('sessionAccess', 'Доступ к сравнению сессий', () => {
     const sesBody = el('div', { className: 'admin-people-tools' })
     const sesSearch = el('input', {
       type: 'search',
@@ -1492,14 +1405,13 @@ export function renderAdminPanel() {
       el('div', { className: 'field' }, [el('label', { text: 'Поиск' }), sesSearch]),
       sesList,
     )
-    box.append(wrapAdminAcc('sessionAccess', 'Доступ к сравнению сессий', [sesBody]))
+
     paintSes()
-  } else {
-    box.append(wrapAdminAcc('sessionAccess', 'Доступ к сравнению сессий', null))
-  }
+    return [sesBody]
+  }))
 
   // —— Баны
-  if (isAdminSectionOpen('bans')) {
+  box.append(wrapAdminAcc('bans', 'Баны', () => {
     const bansBody = el('div', { className: 'admin-people-tools' })
     const bansSearch = el('input', {
       type: 'search',
@@ -1628,14 +1540,13 @@ export function renderAdminPanel() {
       el('div', { className: 'field' }, [el('label', { text: 'Поиск' }), bansSearch]),
       bansList,
     )
-    box.append(wrapAdminAcc('bans', 'Баны', [bansBody]))
+
     paintBans()
-  } else {
-    box.append(wrapAdminAcc('bans', 'Баны', null))
-  }
+    return [bansBody]
+  }))
 
   // —— Сайт (спойлер)
-  if (isAdminSectionOpen('site')) {
+  box.append(wrapAdminAcc('site', 'Сайт', () => {
     const siteBody = el('div', {}, [
       el('div', {
         style:
@@ -1716,20 +1627,16 @@ export function renderAdminPanel() {
         }),
       ]),
     ])
-    box.append(wrapAdminAcc('site', 'Сайт', [siteBody]))
-  } else {
-    box.append(wrapAdminAcc('site', 'Сайт', null))
-  }
+    return [siteBody]
+  }))
 
   // —— Расписание из Excel (спойлер)
-  if (isAdminSectionOpen('import')) {
-    box.append(wrapAdminAcc('import', 'Расписание из Excel', [renderScheduleImport()]))
-  } else {
-    box.append(wrapAdminAcc('import', 'Расписание из Excel', null))
-  }
+  box.append(wrapAdminAcc('import', 'Расписание из Excel', () => {
+    return [renderScheduleImport()]
+  }))
 
   // —— Коды (спойлер)
-  if (isAdminSectionOpen('codes')) {
+  box.append(wrapAdminAcc('codes', 'Коды', () => {
   const groups = listGroups()
   if (
     !state.adminCodeGroupId ||
@@ -2009,8 +1916,9 @@ export function renderAdminPanel() {
       codesBox.append(el('p', { className: 'muted', text: err.message }))
     }
   }
-  box.append(
-    wrapAdminAcc('codes', 'Коды', [
+
+  paintCodes()
+    return [
       el('p', {
         className: 'muted',
         style: 'margin:0 0 10px;font-size:13px',
@@ -2018,16 +1926,12 @@ export function renderAdminPanel() {
       }),
       issueForm,
       codesBox,
-    ]),
-  )
-  paintCodes()
-  } else {
-    box.append(wrapAdminAcc('codes', 'Коды', null))
-  }
+    ]
+  }))
 
   // —— Админы (спойлер)
   // Коды старост живут отдельно: здесь только полный доступ к админке.
-  if (isAdminSectionOpen('admins')) {
+  box.append(wrapAdminAcc('admins', 'Админы', () => {
     const mainNote = el('p', {
       className: 'muted',
       style: 'margin:0 0 10px;font-size:13px',
@@ -2209,16 +2113,13 @@ export function renderAdminPanel() {
       }
     }
 
-    box.append(
-      wrapAdminAcc('admins', 'Админы', [mainNote, addForm, adminsBox]),
-    )
+
     paintAdmins()
-  } else {
-    box.append(wrapAdminAcc('admins', 'Админы', null))
-  }
+    return [mainNote, addForm, adminsBox]
+  }))
 
   // —— Кураторы: админ выдаёт код, куратор ведёт старост и права
-  if (isAdminSectionOpen('curators')) {
+  box.append(wrapAdminAcc('curators', 'Кураторы', () => {
     const curSec = el('div', { className: 'curator-admin' })
     const label = el('input', { maxlength: '60', placeholder: 'Сидорова Анна' })
     const code = el('input', {
@@ -2350,14 +2251,13 @@ export function renderAdminPanel() {
     })
 
     curSec.append(form, el('div', { style: 'margin-top:14px' }, [listBox]))
-    box.append(wrapAdminAcc('curators', 'Кураторы', [curSec]))
+
     paint()
-  } else {
-    box.append(wrapAdminAcc('curators', 'Кураторы', null))
-  }
+    return [curSec]
+  }))
 
   // —— Группы (спойлер)
-  if (isAdminSectionOpen('groups')) {
+  box.append(wrapAdminAcc('groups', 'Группы', () => {
   const groupsSec = el('div', {})
   const name = el('input', { maxlength: '48', placeholder: '0902-ПД1' })
   const faculty = el('input', { maxlength: '32', placeholder: 'ПД' })
@@ -2449,17 +2349,11 @@ export function renderAdminPanel() {
       }),
     ]),
   )
-  box.append(wrapAdminAcc('groups', 'Группы', [groupsSec]))
-  } else {
-    box.append(wrapAdminAcc('groups', 'Группы', null))
-  }
+    return [groupsSec]
+  }))
 
   // —— Журнал безопасности (спойлер)
-  if (isAdminSectionOpen('audit')) {
-    box.append(renderAuditSection())
-  } else {
-    box.append(wrapAdminAcc('audit', 'Журнал безопасности', null))
-  }
+  box.append(wrapAdminAcc('audit', 'Журнал безопасности', renderAuditSection))
 
   return box
 }
@@ -2850,7 +2744,7 @@ export function renderAuditSection() {
   paintFilters()
   reload()
 
-  return wrapAdminAcc('audit', 'Журнал безопасности', [
+  return [
     el('div', {}, [
       el('p', {
         className: 'muted',
@@ -2861,7 +2755,7 @@ export function renderAuditSection() {
       logList,
       csvBtn,
     ]),
-  ])
+  ]
 }
 
 /** Одна карточка события. */

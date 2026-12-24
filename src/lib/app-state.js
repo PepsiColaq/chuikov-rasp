@@ -99,8 +99,6 @@ export const state = {
   weekOffset: 0,
   prevGroupId: '',
   expandedHw: new Set(),
-  /** id пары, у которой `.hw-body` ещё без `is-open` (анимация раскрытия) */
-  hwExpandAnimId: null,
   /** На вкладке ДЗ: после рендера проскроллить к дню `{ notify: bool }` */
   hwDaySeek: null,
   /** На телефоне фильтруем ДЗ только после явного выбора даты. */
@@ -120,8 +118,6 @@ export const state = {
   adminIssuedNote: '',
   /** Раскрытые секции админки (как ДЗ): codes | admins | support | site | audit | groups | stats */
   adminOpen: new Set(),
-  /** id секции, у которой идёт анимация раскрытия */
-  adminExpandAnimId: null,
   overrideDraft: null,
   showInstallHelp: false,
   highlightLogin: false,
@@ -187,8 +183,18 @@ export function toggleTheme() {
     const label = document.querySelector('.more-settings .more-row .more-row-sub')
     if (label) label.textContent = dark ? 'Тёмная · сменить' : 'Светлая · сменить'
   }
-  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
     update()
+    return
+  }
+  if (!document.startViewTransition) {
+    update()
+    const glyph = document.querySelector(document.documentElement.dataset.theme === 'dark'
+      ? '.mobile-theme > svg:first-child' : '.mobile-theme > svg:last-child')
+    glyph?.animate?.([
+      { opacity: 0, transform: 'rotate(-48deg) scale(.55)' },
+      { opacity: 1, transform: 'none' },
+    ], { duration: 250, easing: 'cubic-bezier(.18,.7,.25,1)' })
     return
   }
   document.startViewTransition(update)

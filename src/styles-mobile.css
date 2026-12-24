@@ -298,7 +298,7 @@ html body, html[data-theme].boot-skip-splash body { background: var(--bg); }
   .sched-view-bar { padding: 0 var(--pad) 4px; }
   .study-head { padding: 0 0 12px; }
   .teacher-mode.card { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-  .sched-view-toggle, .study-tabs, .teacher-mode .due-quick, .diary-switch {
+  .sched-view-toggle, .study-tabs, .teacher-mode .due-quick {
     display: flex;
     align-items: stretch;
     margin: 0;
@@ -310,7 +310,7 @@ html body, html[data-theme].boot-skip-splash body { background: var(--bg); }
     border-radius: 15px;
     background: var(--well);
   }
-  .sched-view-seg, .study-tab, .teacher-mode .chip, .diary-switch .chip {
+  .sched-view-seg, .study-tab, .teacher-mode .chip {
     flex: 1 1 0;
     padding: 7px 3px;
     border-radius: 12px;
@@ -323,7 +323,7 @@ html body, html[data-theme].boot-skip-splash body { background: var(--bg); }
     color: var(--muted);
     transition: color .18s, background-color .18s, box-shadow .18s;
   }
-  html[data-theme] :is(.sched-view-seg.active, .study-tab.is-on, .teacher-mode .chip-active, .diary-switch .chip-active) {
+  html[data-theme] :is(.sched-view-seg.active, .study-tab.is-on, .teacher-mode .chip-active) {
     background: var(--raised);
     box-shadow: 0 2px 6px #08163212;
     color: var(--ink);
@@ -450,11 +450,10 @@ html body, html[data-theme].boot-skip-splash body { background: var(--bg); }
   .break-line::before, .break-line::after { content: ''; height: 1px; background: var(--line); flex: 1; }
   .lesson .hw-toggle { border-top: 1px solid var(--line); min-height: 37px; opacity: 1; margin: 9px 0 -4px; padding-top: 8px; }
   .lesson .hw-toggle .hw-label { font-size: 13px; font-weight: 560; }
-  .hw-toggle .app-icon, .sess-past-toggle .app-icon { transition: transform .22s var(--ease); }
-  :is(.hw-toggle,.sess-past-toggle)[aria-expanded=true] .app-icon { transform: rotate(180deg); }
+  .sess-past-toggle .app-icon { transition: transform .22s var(--ease); }
+  .sess-past-toggle[aria-expanded=true] .app-icon { transform: rotate(180deg); }
 
   /* Сессия */
-  .week-block.is-session + .panel { display: none; }
   .week-block.is-session .sess-card {
     margin: 0;
     padding: 12px var(--pad);
@@ -480,16 +479,9 @@ html body, html[data-theme].boot-skip-splash body { background: var(--bg); }
     min-height: 38px;
     margin-top: 4px;
   }
-  .fold-history .sess-month.is-finished, .fold-history .sess-row.is-past, .fold-history .sess-formation.is-past { display: none; }
+  .fold-history .sess-month.is-finished, .fold-history .sess-row.is-past { display: none; }
   .sess-month { margin: 0 0 16px; }
   .sess-month-head { text-transform: none; padding: 6px 0 10px; font-size: 18px; letter-spacing: -.025em; color: var(--ink); }
-  .sess-formation {
-    margin: 0 0 8px;
-    padding: 9px 12px;
-    border-radius: 14px;
-    font-size: 13px;
-  }
-  .sess-formation-tag { font-size: 12px; }
   .sess-row {
     display: grid;
     grid-template-columns: 44px minmax(0, 1fr);
@@ -525,7 +517,7 @@ html body, html[data-theme].boot-skip-splash body { background: var(--bg); }
   .grades-signin .app-icon, .hw-empty .app-icon { display: block; margin: 2px auto 12px; color: var(--accent); }
   .grades-signin p { line-height: 1.6; font-size: 14px; margin: 0 auto 20px; max-width: 33ch; }
   .grades-signin h3 { font-size: 20px; }
-  .hw-card, .journal-pick, .journal-row, .program-card, .subject-card, .admin-acc { border-radius: 16px; }
+  .hw-card, .journal-pick, .journal-row, .program-card, .admin-acc { border-radius: 16px; }
   .hw-filtered .hw-day-block:not(.is-selected) { display: none; }
   .hw-week-reset {
     color: var(--accent);
@@ -555,7 +547,7 @@ html body, html[data-theme].boot-skip-splash body { background: var(--bg); }
   }
   .hw-check[aria-pressed=true] { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent); }
   .hw-card:has(.hw-check[aria-pressed=true]) { border-color: color-mix(in srgb, var(--ok) 46%, var(--line)); }
-  .hw-day-title, .journal-day-top h3, .diary-summary-value { font-weight: 670; }
+  .hw-day-title, .journal-day-top h3 { font-weight: 670; }
   .journal-pick, .subject-head, .admin-acc-head { min-height: 48px; }
   .journal-pick-n, .hw-day-count { background: var(--accent-soft); color: var(--accent); border-radius: 10px; }
   .teacher-search h3 { font-size: 18px; }
@@ -580,10 +572,6 @@ html body, html[data-theme].boot-skip-splash body { background: var(--bg); }
   .more-row > .more-row-ico:last-child { opacity: .7; }
   .more-row-title { letter-spacing: -.015em; }
   .more-row-sub { font-size: 13px; line-height: 1.35; }
-  .more-profile-card { background: linear-gradient(140deg, var(--accent-soft), var(--surface) 74%); }
-  .more-profile-card .more-avatar { box-shadow: 0 0 0 4px var(--surface), 0 4px 16px #0f31612e; }
-  .more-profile-card .more-profile-name { font-size: 22px; letter-spacing: -.04em; }
-  .more-role-badge { background: var(--primary); color: white; }
   .more-login .btn, .more-logout-btn { min-height: 46px; }
   .more-logout-card { padding: 0; border: 0; }
   .more-logout-card .more-logout-btn { color: var(--danger); background: var(--surface); }
@@ -604,27 +592,16 @@ html body, html[data-theme].boot-skip-splash body { background: var(--bg); }
     .week-block .days button { border-radius: 12px; }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .mobile-theme .app-icon { animation: icon-pop .3s var(--ease); }
-    html.ui-motion .do-cascade .panel > * { animation: none; }
-    html.ui-motion .tab-pane-inner.do-cascade { animation: slide-up .25s var(--ease); }
-    html.ui-motion .day-swap > * { animation-duration: .23s; animation-delay: 0s; }
-    html.ui-motion .day-swap > .lesson { animation-delay: .025s; }
-    .agenda-card, .session-pill, .home-tile, .btn, .chip, .days button, .mobile-theme, .cal-cell {
+    html.ui-motion .week-block .days button {
+      transition: background-color .19s ease, color .19s, border-color .19s, box-shadow .19s, transform .14s var(--ease);
+    }
+    .days button strong { transition: color .19s; }
+    .agenda-card, .session-pill, .home-tile, .btn, .chip, .mobile-theme, .cal-cell {
       transition: scale .14s var(--ease), background-color .18s, color .18s;
     }
-    :is(.agenda-card, .home-tile, .btn, .chip, .session-pill, .days button, .mobile-theme, .cal-cell):active { scale: .97; }
+    :is(.agenda-card, .home-tile, .chip, .session-pill, .cal-cell):active { scale: .985; }
   }
   @media (prefers-reduced-motion: reduce) {
     #app *, #app *::before, #app *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   }
 }
-
-@keyframes slide-up {
-  from { opacity: .4; transform: translateY(7px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@keyframes icon-pop {
-  from { opacity: .5; transform: rotate(-35deg) scale(.8); }
-  to { opacity: 1; transform: rotate(0) scale(1); }
-}
-
