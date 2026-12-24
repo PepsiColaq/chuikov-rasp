@@ -832,6 +832,12 @@ export function groupHasFormation(group) {
   return allowed.some((f) => f && name.includes(f))
 }
 
+function formationLeadMinutes() {
+  const settings = getAppSettings()
+  const raw = Number(settings.formationAutofillMinutes)
+  return Number.isFinite(raw) ? Math.max(0, Math.min(120, raw)) : 15
+}
+
 /** Построение: за несколько минут до первой очной (не отменённой) пары — и в семестре, и в сессию. */
 export function resolveFormation(groupId, dateStr, lessons) {
   const group = getGroup(groupId)
@@ -846,10 +852,7 @@ export function resolveFormation(groupId, dateStr, lessons) {
   if (!inPerson.length) {
     return { show: false, reason: 'no_campus' }
   }
-  const settings = getAppSettings()
-  const lead = Number.isFinite(Number(settings.formationAutofillMinutes))
-    ? Math.max(0, Math.min(120, Number(settings.formationAutofillMinutes)))
-    : 15
+  const lead = formationLeadMinutes()
   const anchor = inPerson[0]
   return {
     show: true,
@@ -1367,6 +1370,33 @@ export function renderSessionList() {
   const waves = sessionWavesForGroup(group.id)
   const status = sessionStatusForGroup(group.id, todayStr)
 
+  // Построение в списке «Сессия»: перед первой очной (не отменённой и не
+  // дистанционной) парой дня — как в обычном дне. Отмену на сегодня
+  // подтягиваем асинхронно, как и в недельном виде.
+  const formationByDate = new Map()
+  const hasFormation = groupHasFormation(group)
+  if (hasFormation) {
+    const byDate = new Map()
+    for (const r of rows) {
+      if (r.cancelled || r.remote) continue
+      if (!byDate.has(r.date)) byDate.set(r.date, [])
+      byDate.get(r.date).push(r)
+    }
+    const lead = formationLeadMinutes()
+    const todayRows = byDate.get(todayStr)
+    if (todayRows?.length) loadFormationDay(group.id, todayStr)
+    for (const [date, list] of byDate) {
+      const anchor = list[0]
+      formationByDate.set(date, {
+        anchor,
+        formStart: subtractMinutes(anchor.start, lead),
+        anchorStart: anchor.start,
+        leadMinutes: lead,
+        skipped: date === todayStr && !!state.formationDay?.cancelled,
+      })
+    }
+  }
+
   // Заголовок-плашка: что сейчас происходит.
   const headKids = [el('h3', { className: 'sess-title', text: 'Сессия' })]
   if (waves.length === 1) {
@@ -1426,17 +1456,33 @@ export function renderSessionList() {
   const pastCount = rows.filter(finished).length
   const canFold = pastCount > 0 && pastCount < rows.length
   const upcoming = rows.find((r) => !finished(r) && !r.cancelled)
-  const monthBlocks = byMonth.map((b) =>
-    el('div', { className: b.items.every(finished) ? 'sess-month is-finished' : 'sess-month' }, [
-      el('div', { className: 'sess-month-head', text: b.title }),
-      ...b.items.map((r) => {
-        const past = finished(r)
-        const isToday = r.date === todayStr
-        const dow = new Date(`${r.date}T12:00:00`).getDay() || 7
-        const cls = ['sess-row', r === upcoming ? 'is-upcoming' : '', past ? 'is-past' : '', isToday ? 'is-today' : '', r.cancelled ? 'is-cancelled' : '']
-          .filter(Boolean)
-          .join(' ')
-        return el('button', {
+  const monthBlocks = byMonth.map((b) => {
+    const items = []
+    for (const r of b.items) {
+      const past = finished(r)
+      const isToday = r.date === todayStr
+      const dow = new Date(`${r.date}T12:00:00`).getDay() || 7
+      const cls = ['sess-row', r === upcoming ? 'is-upcoming' : '', past ? 'is-past' : '', isToday ? 'is-today' : '', r.cancelled ? 'is-cancelled' : '']
+        .filter(Boolean)
+        .join(' ')
+      // Построение: один раз на день, перед первой очной (не отменённой и не дистанционной) парой.
+      if (hasFormation) {
+        const f = formationByDate.get(r.date)
+        if (f && f.anchor === r) {
+          items.push(
+            el('div', {
+              className: `sess-formation${f.skipped ? ' is-cancelled' : ''}${past ? ' is-past' : ''}`,
+              dataset: { formationDate: r.date },
+            }, [
+              el('span', { className: 'sess-formation-time', text: f.formStart }),
+              el('span', { className: 'sess-formation-text', text: f.skipped ? 'Построение отменено' : 'Построение' }),
+              el('span', { className: 'sess-formation-tag', text: `${f.leadMinutes} мин до пары` }),
+            ]),
+          )
+        }
+      }
+      items.push(
+        el('button', {
           type: 'button',
           className: cls,
           title: `Открыть ${formatDateRu(r.date)} в расписании`,
@@ -1481,10 +1527,14 @@ export function renderSessionList() {
             r === upcoming && !isToday ? el('span', { className: 'mobile-only sess-next', text: 'Ближайшее' }) : null,
             isToday ? el('span', { className: 'sess-today-badge', text: 'сегодня' }) : null,
           ]),
-        ])
-      }),
-    ]),
-  )
+        ]),
+      )
+    }
+    return el('div', { className: b.items.every(finished) ? 'sess-month is-finished' : 'sess-month' }, [
+      el('div', { className: 'sess-month-head', text: b.title }),
+      ...items,
+    ])
+  })
 
   const card = el('div', { className: 'card sess-card' }, [
     el('div', { className: 'sess-head' }, headKids),

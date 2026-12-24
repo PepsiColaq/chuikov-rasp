@@ -161,6 +161,24 @@ console.log('\n── 4. Отменённая сессионная пара — 
   check(!doc.querySelector('#app .lesson-formation'), 'построения над отменённой парой нет')
 }
 
+// ═══════════════════════════════════════════════════════════════════
+console.log('\n── 5. Список «Сессия»: построение перед очной парой ──')
+{
+  const { w } = boot({ freezeAt: new Date('2026-12-15T12:00:00+03:00').getTime(), view: 'session' })
+  await tick(1800)
+  const doc = w.document
+  await goSchedule(w)
+  const row = doc.querySelector('#app .sess-formation')
+  check(!!row, 'строка «Построение» есть в списке «Сессия»')
+  if (row) {
+    const text = row.textContent || ''
+    check(/11:35/.test(text), 'время построения 11:35 (за 15 мин до 11:50)')
+    check(/Построение/.test(text), 'текст «Построение»')
+    check(/15 мин до пары/.test(text), 'подпись «15 мин до пары»')
+  }
+  check(doc.querySelectorAll('#app .sess-row').length > 0, 'сессионные пары на месте')
+}
+
 if (failed) {
   console.log(`\n❌ Провалено проверок: ${failed}`)
   process.exit(1)

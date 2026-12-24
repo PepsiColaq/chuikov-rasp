@@ -480,9 +480,16 @@ html body, html[data-theme].boot-skip-splash body { background: var(--bg); }
     min-height: 38px;
     margin-top: 4px;
   }
-  .fold-history .sess-month.is-finished, .fold-history .sess-row.is-past { display: none; }
+  .fold-history .sess-month.is-finished, .fold-history .sess-row.is-past, .fold-history .sess-formation.is-past { display: none; }
   .sess-month { margin: 0 0 16px; }
   .sess-month-head { text-transform: none; padding: 6px 0 10px; font-size: 18px; letter-spacing: -.025em; color: var(--ink); }
+  .sess-formation {
+    margin: 0 0 8px;
+    padding: 9px 12px;
+    border-radius: 14px;
+    font-size: 13px;
+  }
+  .sess-formation-tag { font-size: 12px; }
   .sess-row {
     display: grid;
     grid-template-columns: 44px minmax(0, 1fr);
