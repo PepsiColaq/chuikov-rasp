@@ -832,15 +832,11 @@ export function groupHasFormation(group) {
   return allowed.some((f) => f && name.includes(f))
 }
 
-/** Построение: за несколько минут до первой очной (не отменённой) пары. */
+/** Построение: за несколько минут до первой очной (не отменённой) пары — и в семестре, и в сессию. */
 export function resolveFormation(groupId, dateStr, lessons) {
   const group = getGroup(groupId)
   if (!groupHasFormation(group)) {
     return { show: false, reason: 'faculty' }
-  }
-  // В сессию построений нет: на экзаменационный день карточка только мешает.
-  if ((lessons || []).length && lessons.every((l) => l.session)) {
-    return { show: false, reason: 'session' }
   }
   const overs = getOverridesForDate(groupId, dateStr)
   const inPerson = (lessons || []).filter((l) => {
