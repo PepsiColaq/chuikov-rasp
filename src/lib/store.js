@@ -67,6 +67,7 @@ function saveOfflineSnap(data) {
         siteEnabled: data.siteEnabled !== false,
         closedMessage: data.closedMessage || '',
         winterSnowEnabled: data.winterSnowEnabled === true,
+        winterGarlandEnabled: data.winterGarlandEnabled === true,
         homeNoLessonsText: data.homeNoLessonsText || '',
         homeNoLessonsUntil: data.homeNoLessonsUntil || '',
         formationAutofill: !!data.formationAutofill,
@@ -100,6 +101,7 @@ function loadOfflineSnap() {
       siteEnabled: raw.siteEnabled !== false,
       closedMessage: raw.closedMessage || '',
       winterSnowEnabled: raw.winterSnowEnabled === true,
+      winterGarlandEnabled: raw.winterGarlandEnabled === true,
       homeNoLessonsText: raw.homeNoLessonsText || '',
       homeNoLessonsUntil: raw.homeNoLessonsUntil || '',
       formationAutofill: !!raw.formationAutofill,
@@ -130,6 +132,7 @@ function loadOfflineSnap() {
 
 const DEFAULT_SETTINGS = {
   winterSnowEnabled: false,
+  winterGarlandEnabled: false,
   homeNoLessonsText: '',
   homeNoLessonsUntil: '',
   formationAutofill: false,
@@ -167,6 +170,8 @@ function settingsFromMeta(meta, base = DEFAULT_SETTINGS) {
   if (!meta) return out
   const snow = pickMeta(meta, 'winterSnowEnabled', 'wintersnowenabled', out.winterSnowEnabled)
   out.winterSnowEnabled = snow === true || snow === 'true'
+  const garland = pickMeta(meta, 'winterGarlandEnabled', 'wintergarlandenabled', out.winterGarlandEnabled)
+  out.winterGarlandEnabled = garland === true || garland === 'true'
   const text = pickMeta(meta, 'homeNoLessonsText', 'homenolessonstext', out.homeNoLessonsText)
   out.homeNoLessonsText = typeof text === 'string' ? text : ''
   const until = pickMeta(meta, 'homeNoLessonsUntil', 'homenolessonsuntil', out.homeNoLessonsUntil)
@@ -367,6 +372,7 @@ function buildLocalSeed() {
     adminCodeHash: '',
     siteEnabled: true,
     winterSnowEnabled: false,
+    winterGarlandEnabled: false,
     closedMessage: '',
     homeNoLessonsText: '',
     homeNoLessonsUntil: '',
@@ -420,6 +426,7 @@ async function loadFromSupabase() {
       settings = settingsFromMeta(
         {
           winterSnowEnabled: snap.winterSnowEnabled,
+          winterGarlandEnabled: snap.winterGarlandEnabled,
           homeNoLessonsText: snap.homeNoLessonsText,
           homeNoLessonsUntil: snap.homeNoLessonsUntil,
           formationAutofill: snap.formationAutofill,
@@ -578,6 +585,7 @@ function baseFromSeedAndSnap() {
   const settings = settingsFromMeta(
     {
       winterSnowEnabled: snap?.winterSnowEnabled ?? seed.winterSnowEnabled,
+      winterGarlandEnabled: snap?.winterGarlandEnabled ?? seed.winterGarlandEnabled,
       homeNoLessonsText: snap?.homeNoLessonsText ?? seed.homeNoLessonsText,
       homeNoLessonsUntil: snap?.homeNoLessonsUntil ?? seed.homeNoLessonsUntil,
       formationAutofill: snap?.formationAutofill ?? seed.formationAutofill,

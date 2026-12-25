@@ -9,6 +9,7 @@ import { renderAdminFreeRooms, renderAdminPanel, renderLegalDoc, renderOverrides
 import { icon, mobileLayout } from '../lib/mobile-ui.js'
 import { wireNavDrag } from '../app/button-gestures.js'
 import { getPersonalSnowEnabled, personalSnowStatus, setPersonalSnowEnabled } from '../app/winter-snow.js'
+import { GARLAND_MODES, getGarlandMode, setGarlandMode } from '../app/winter-garland.js'
 import { marksSummary, summarizeMarks } from '../lib/diary.js'
 import { MORE_UI_V2, NAV_ICONS, NAV_WITH_ICONS, PROFILE_AVATARS, ROLE_LABEL } from '../lib/constants.js'
 import { flash, hapticTap, motionOk, paintFlashSlot, showToast } from '../lib/ui-feedback.js'
@@ -937,6 +938,7 @@ export function renderMoreV2() {
       onClick: toggleTheme,
     }),
     renderPersonalWinterSnowControl(),
+    renderGarlandControl(),
     moreSettingsRow({
       icon: 'list',
       title: 'Сменить группу',
@@ -1225,7 +1227,7 @@ export function renderMoreV2() {
     )
   }
 
-  if (session?.role === 'admin') panel.append(renderWinterSnowControl(), renderAdminPanel())
+  if (session?.role === 'admin') panel.append(renderWinterSnowControl(), renderWinterGarlandControl(), renderAdminPanel())
 
   panel.append(
     el('div', { className: 'more-legal' }, [
@@ -1289,6 +1291,7 @@ export function renderMoreClassic() {
         },
       }),
       renderPersonalWinterSnowControl(),
+      renderGarlandControl(),
     ]),
     el('div', { className: 'card' }, [
       el('h3', { text: 'Сменить группу' }),
@@ -1490,7 +1493,7 @@ export function renderMoreClassic() {
     )
   }
 
-  if (session?.role === 'admin') panel.append(renderWinterSnowControl(), renderAdminPanel())
+  if (session?.role === 'admin') panel.append(renderWinterSnowControl(), renderWinterGarlandControl(), renderAdminPanel())
 
   panel.append(renderInstallCard())
 
@@ -1654,6 +1657,48 @@ function renderPersonalWinterSnowControl() {
     ]),
     el('span', { className: 'winter-snow-switch', 'aria-hidden': 'true' }),
   ])
+}
+
+function renderGarlandControl() {
+  const current = getGarlandMode()
+  return el('div', { className: 'more-row garland-preference', hidden: !getAppSettings().winterGarlandEnabled }, [
+    el('span', { className: 'more-row-ico' }, [icon('sun', 22)]),
+    el('span', { className: 'more-row-text' }, [
+      el('span', { className: 'more-row-title', text: 'Гирлянда' }),
+      el('span', { className: 'more-row-sub', text: 'Только у меня' }),
+    ]),
+    el('select', { className: 'garland-mode-select', 'aria-label': 'Режим гирлянды', onChange: e => setGarlandMode(e.target.value) },
+      GARLAND_MODES.map(([value, name]) => el('option', { value, text: name, selected: current === value }))),
+  ])
+}
+
+function renderWinterGarlandControl() {
+  const active = getAppSettings().winterGarlandEnabled === true
+  const button = el('button', {
+    type: 'button', role: 'switch', 'aria-checked': String(active), className: 'garland-global-setting',
+    'aria-label': 'Гирлянда на сайте',
+    onClick: async () => {
+      if (button.disabled) return
+      const next = !getAppSettings().winterGarlandEnabled
+      button.disabled = true
+      try {
+        const saved = await setAppSettings({ winterGarlandEnabled: next })
+        if (saved.winterGarlandEnabled !== next) throw new Error('Настройка на сервере не сохранилась')
+        flash(next ? 'Гирлянда включена для всех' : 'Гирлянда выключена для всех')
+        render({ force: true })
+      } catch (error) {
+        flash(error.message, true)
+      } finally { button.disabled = false }
+    },
+  }, [
+    el('span', { className: 'winter-snow-setting-icon' }, [icon('sun', 22)]),
+    el('span', { className: 'winter-snow-setting-copy' }, [
+      el('strong', { text: 'Гирлянда на сайте' }),
+      el('span', { className: 'winter-snow-status garland-global-status', text: active ? 'Включена для всех' : 'Выключена для всех' }),
+    ]),
+    el('span', { className: 'winter-snow-switch', 'aria-hidden': 'true' }),
+  ])
+  return el('div', { className: 'card winter-snow-card' }, [button])
 }
 
 function renderWinterSnowControl() {

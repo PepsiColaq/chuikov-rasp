@@ -5,6 +5,7 @@ import './styles-desktop.css'
 import '@fontsource-variable/onest'
 import './styles-mobile.css'
 import './styles-diary.css'
+import './styles-garland.css'
 import { el } from './lib/security.js'
 import { breakMinutes, DAY_NAMES, DAY_SHORT } from './data/seed.js'
 import {
@@ -165,6 +166,7 @@ import { tabSwitchShieldActive } from './app/tab-shield.js'
 import { captureFocus, restoreFocus } from './lib/dom-stable.js'
 import { installLongPressButtons } from './app/button-gestures.js'
 import { syncWinterSnow } from './app/winter-snow.js'
+import { syncWinterGarland } from './app/winter-garland.js'
 
 installLongPressButtons(document)
 
@@ -406,6 +408,7 @@ window.addEventListener(
 
 function render(opts = {}) {
   syncWinterSnow(getAppSettings().winterSnowEnabled)
+  syncWinterGarland(getAppSettings().winterGarlandEnabled)
   const force = !!opts.force
   const root = document.getElementById('app')
   if (!root) return
@@ -713,6 +716,7 @@ async function boot() {
     refreshSiteGate()
       .then((open) => {
         syncWinterSnow(getAppSettings().winterSnowEnabled)
+        syncWinterGarland(getAppSettings().winterGarlandEnabled)
         if (prev === open) return
         // Смена статуса — это смена всего экрана (заглушка ⇄ приложение),
         // поэтому полный render здесь неизбежен. Но если человек печатает,
