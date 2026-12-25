@@ -3,6 +3,7 @@
 const KEY = 'rasp_winter_garland_mode_v1'
 export const GARLAND_MODES = Object.freeze([
   ['twinkle', 'Мерцание'], ['wave', 'Перелив'], ['warm', 'Тёплый свет'],
+  ['ice', 'Сияние'], ['stars', 'Звездопад'],
   ['steady', 'Ровный свет'], ['off', 'Выключена'],
 ])
 const validMode = value => GARLAND_MODES.some(([id]) => id === value)
@@ -15,7 +16,6 @@ let frame = 0
 let header = null
 let observer = null
 const ns = 'http://www.w3.org/2000/svg'
-const colors = ['#F37F85', '#F6BD55', '#50C8AD', '#69ABF2', '#B598EB', '#F6BD55']
 const svgNode = (tag, attrs = {}) => {
   const node = document.createElementNS(ns, tag)
   for (const [k,v] of Object.entries(attrs)) node.setAttribute(k, String(v))
@@ -33,117 +33,225 @@ export function setGarlandMode(next) {
   syncWinterGarland(enabled)
 }
 
-// Draw a full evergreen garland with overlapping sprigs, small ornaments and
-// woven lights. Vector branch clusters and hanging ornaments sway gently; CSS
-// performs the animation without a JavaScript frame loop.
-function drawGarland(w) {
-  const H = 42
-  const count = Math.max(8, Math.min(34, Math.round(w / 34)))
-  const step = w / count
-  const swag = step * 4.4
-  const branchY = x => 9 + 5.4 * (1 - Math.cos(x * Math.PI * 2 / swag)) / 2
-  const n = v => Number(v.toFixed(2))
-  // Deterministic texture: resize may redraw but tabs never shuffle the needles.
-  let seed = 428721
-  const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 }
-  const svg = svgNode('svg', { viewBox: `0 0 ${w} ${H}`, width: '100%', height: H, focusable: 'false' })
-  const defs = svgNode('defs')
-  for (const [id,hi,mid,lo] of [
-    ['garland-gold','#FFF4B7','#E8B54C','#8F5820'],
-    ['garland-ruby','#FFB9AD','#CA4E48','#731C31'],
-  ]) {
-    const grad=svgNode('radialGradient',{id,cx:'34%',cy:'26%',r:'74%'})
-    grad.append(svgNode('stop',{offset:'0%','stop-color':hi}),svgNode('stop',{offset:'48%','stop-color':mid}),svgNode('stop',{offset:'100%','stop-color':lo}))
-    defs.append(grad)
+const round = value => Math.round(value * 100) / 100
+const point = (x, y) => `${round(x)} ${round(y)}`
+const path = (d, attrs) => svgNode('path', { d, ...attrs })
+const use = (id, attrs) => svgNode('use', { href: '#fir-' + id, ...attrs })
+
+// Small shared paint servers keep the strip sharp on retina screens without
+// a blur filter on every bulb. The light pools also tint the needles behind them.
+function gradient(id, stops, options = {}) {
+  const node = svgNode('radialGradient', { id: 'fir-' + id, ...options })
+  for (const [offset, color, opacity = 1] of stops) {
+    node.append(svgNode('stop', { offset, 'stop-color': color, 'stop-opacity': opacity }))
   }
-  svg.append(defs)
-  const coords=[]
-  for(let x=0;x<w;x+=4)coords.push(`${x} ${n(branchY(x))}`)
-  coords.push(`${w} ${n(branchY(w))}`)
-  const strand=`M${coords.join(' L')}`
-  svg.append(svgNode('path',{class:'garland-pine-base',d:strand,fill:'none'}))
-  const clusters=[]
-  let stems, needles
-  // Each branch carries tapered, outward-pointing fir needles. Aggregate each
-  // colour per overlapping branch cluster to keep the DOM small.
-  function sprig(x,y,dx,dy,shade) {
-    const len=Math.hypot(dx,dy), ux=dx/len,uy=dy/len,nx=-uy,ny=ux
-    stems.push(`M${n(x)} ${n(y)} Q${n(x+dx*.53)} ${n(y+dy*.43-1)} ${n(x+dx)} ${n(y+dy)}`)
-    const pairs=Math.max(8,Math.round(len/2.5))
-    for(let k=1;k<=pairs;k++) {
-      const t=k/(pairs+1),px=x+dx*t,py=y+dy*t
-      const reach=(6.1+rand()*2.2)*(1-.55*t)
-      for(const side of [-1,1]){
-        const tipX=px+ux*(2.5+2.6*(1-t))+nx*reach*side
-        const tipY=py+uy*(2.5+2.6*(1-t))+ny*reach*side
-        const color=Math.min(4,Math.max(0,shade+Math.floor(rand()*3)-1))
-        needles[color].push(`M${n(px)} ${n(py)} Q${n(px+(tipX-px)*.37+ux*1.6)} ${n(py+(tipY-py)*.37+uy*1.6)} ${n(tipX)} ${n(tipY)}`)
+  return node
+}
+
+function ornaments(defs) {
+  defs.append(
+    gradient('ruby', [[0, '#ffecce'], [.21, '#ff7663'], [.51, '#d82a43'], [.84, '#841330'], [1, '#f06046']],
+      { cx: '.32', cy: '.23', r: '.81' }),
+    gradient('gold', [[0, '#fffce1'], [.34, '#ffdb78'], [.7, '#c47c26'], [.9, '#95501a'], [1, '#ffe697']],
+      { cx: '.32', cy: '.26', r: '.8' }),
+    gradient('glass', [[0, '#fff'], [.24, '#fff', .89], [.67, '#fff', .08], [.89, '#251339', .15], [1, '#ffeacf', .44]],
+      { cx: '.45', cy: '.6', r: '.63' }),
+    gradient('filament', [[0, '#fff'], [.3, '#fffce5', .98], [.72, '#fffdf0', .32], [1, '#fff', 0]]),
+    gradient('pin', [[0, '#fff'], [.14, '#fffbdc'], [.25, '#ffd272', .85], [.55, '#ffba44', .28], [1, '#ffba44', 0]]),
+    path('M0 -6 Q.55 -.7 4.7 0 Q.55 .68 0 6 Q-.55 .68 -4.7 0 Q-.55 -.7 0 -6Z',
+      { id: 'fir-spark', fill: '#fffbe3' }),
+  )
+  // One colour definition per palette slot for both the glass and the halo.
+  for (let i = 0; i < 8; i++) {
+    defs.append(gradient('pool-' + i, [
+      [0, 'currentColor', .96], [.26, 'currentColor', .76], [.57, 'currentColor', .28], [1, 'currentColor', 0],
+    ], { class: 'fir-tone-' + i }))
+  }
+  const cap = svgNode('g', { id: 'fir-cap' })
+  cap.append(
+    path('M-2.2 0 Q0 -1.2 2.2 0 L3 3.8 Q0 5.2 -3 3.8Z', { fill: '#6f4721', stroke: '#e8b465', 'stroke-width': .45 }),
+    path('M-2.4 .8 Q0 1.8 2.4 .8 M-2.6 2.7 Q0 3.8 2.6 2.7', { stroke: '#ffda80', 'stroke-width': .8, fill: 'none' }),
+  )
+  const star = svgNode('g', { id: 'fir-star' })
+  for (let i = 0; i < 5; i++) {
+    const face = svgNode('g', { transform: 'rotate(' + i * 72 + ')' })
+    face.append(
+      path('M0 0 L-2.2 -3.03 L0 -8.7Z', { fill: ['#fff8c4', '#ffe58c', '#febe55', '#ed952e', '#fff1aa'][i] }),
+      path('M0 0 L0 -8.7 L2.2 -3.03Z', { fill: ['#e68c21', '#be6019', '#ffc64a', '#fff2aa', '#fac147'][i] }),
+    )
+    star.append(face)
+  }
+  const berries = svgNode('g', { id: 'fir-berries' })
+  for (const [cx, cy, r] of [[-2.8, 0, 2.65], [2, -1.4, 2.55], [1, 2.9, 2.8]]) {
+    berries.append(svgNode('circle', { cx, cy, r, fill: 'url(#fir-ruby)' }))
+  }
+  defs.append(cap, star, berries)
+}
+
+// A tapered spray with a curved midrib and alternating, pointed needles.
+// Only three master drawings are needed, even on an ultrawide display.
+function pineSpray(id, random) {
+  const spray = svgNode('g', { id: 'fir-spray-' + id })
+  const shades = [[], [], [], []]
+  const curve = t => t * t * (id + 1)
+  for (let i = 0; i < 14; i++) {
+    for (const side of [-1, 1]) {
+      const t = (i + (side === 1 ? .55 : 0)) / 14
+      const x = t * 21
+      const y = curve(t)
+      const reach = 4.5 + (1 - t) * 3.9 + random() * 1.6
+      const spread = (4 + random() * 2.9) * (1 - .66 * t) * side
+      const tip = point(x + reach, y + spread + t)
+      const bend = point(x + reach * .56, y + spread * .8)
+      const base = point(x, y)
+      const shade = Math.min(2, (side > 0 ? 0 : 1) + (random() > .53 ? 1 : 0))
+      shades[shade].push(`M${base} Q${bend} ${tip} Q${point(x + reach * .45, y + spread * .27)} ${base}Z`)
+      if (random() > .77) {
+        shades[3].push(`M${point(x + reach * .5, y + spread * .61)} L${tip} l-2 ${-side * .46}Z`)
       }
     }
   }
-  let branchIndex=0
-  for(let x=-15;x<w+22;x+=16,branchIndex++) {
-    if(branchIndex%5===0){
-      stems=[];needles=[[],[],[],[],[]]
-      clusters.push({stems,needles})
+  spray.append(path(`M0 0 Q14 -.5 27 ${id + 2} Q12 1 0 1Z`, { fill: '#795838' }))
+  shades.forEach((lines, i) => spray.append(path(lines.join(''), { class: 'fir-needle-' + i })))
+  return spray
+}
+
+function evergreen(svg, defs, w, heightAt, random) {
+  for (let i = 0; i < 3; i++) defs.append(pineSpray(i, random))
+  const edge = []
+  for (let x = 0; x < w; x += 6) edge.push(point(x, heightAt(x) + 2 + random() * 3))
+  svg.append(path('M0 0 L' + edge.join(' ') + ' ' + point(w, heightAt(w) + 4) + ' V0Z', { fill: '#082d29' }))
+  for (let depth = 0; depth < 3; depth++) {
+    const row = svgNode('g', { class: 'fir-layer-' + depth })
+    const spacing = [11, 14, 20][depth]
+    for (let x = -24, i = 0; x < w + 27; x += spacing, i++) {
+      const direction = (i + depth) % 2 ? 1 : -1
+      const y = heightAt(x) - [2, 1, 4][depth] - random() * 3
+      const length = [.98, .93, .78][depth] + random() * .23
+      const angle = [12, 14, 9][depth] + random() * [11, 21, 19][depth]
+      const stem = svgNode('g', { transform: `translate(${point(x, y)}) scale(${direction} 1)` })
+      stem.append(use('spray-' + i % 3, { transform: `rotate(${round(angle)}) scale(${round(length)})` }))
+      if (depth !== 2) {
+        stem.append(use('spray-' + (i + 1) % 3, { transform: 'rotate(-18) scale(.93)' }))
+      }
+      if (depth === 2) {
+        stem.setAttribute('class', 'fir-tip')
+        // The parent sets the position, the child pivots at the stem.
+        stem.style.setProperty('--sway-offset', round(-x / 39) + 's')
+      }
+      row.append(stem)
     }
-    const y=branchY(x)
-    sprig(x,y-2,22+rand()*12,-9-rand()*5,1)
-    sprig(x+7,y-1,-23-rand()*10,-7-rand()*6,1)
-    sprig(x,y+1,19+rand()*13,11+rand()*5,2)
-    sprig(x+5,y+2,-17-rand()*10,11+rand()*5,2)
-    if(Math.round(x/16)%2===0)sprig(x,y-1,12+rand()*13,5+rand()*7,4)
+    svg.append(row)
   }
-  const pine=svgNode('g',{class:'garland-pine'})
-  clusters.forEach(({stems,needles},index)=>{
-    const branch=svgNode('g',{class:'garland-foliage-cluster garland-wind'})
-    branch.style.setProperty('--wind-delay',`${-(index*1.72%9.8).toFixed(2)}s`)
-    branch.style.setProperty('--wind-duration',`${(9.4+(index%3)*1.15).toFixed(2)}s`)
-    branch.append(svgNode('path',{class:'garland-stems',d:stems.join(' '),fill:'none'}))
-    needles.forEach((lines,i)=>branch.append(svgNode('path',{class:`garland-needles garland-needles-${i}`,d:lines.join(' '),fill:'none'})))
-    pine.append(branch)
-  })
-  svg.append(pine)
-  // Fine gold bead garland weaves through the fir rather than a bare wire.
-  const beadCoords=[]
-  for(let x=0;x<w;x+=4)beadCoords.push(`${x} ${n(branchY(x)+5+2.5*Math.sin(x/17))}`)
-  svg.append(svgNode('path',{class:'garland-beads',d:`M${beadCoords.join(' L')}`,fill:'none'}))
-  // Tiny baubles between clusters, accented with a little reflected light.
-  for(let x=49,i=0;x<w-18;x+=82,i++){
-    const y=branchY(x)+9
-    const orn=svgNode('g',{transform:`translate(${x} ${n(y)})`})
-    const swing=svgNode('g',{class:'garland-ornament-sway garland-wind'})
-    swing.style.setProperty('--wind-duration',`${(8.7+(i%3)*1.4).toFixed(2)}s`)
-    swing.style.setProperty('--wind-delay',`${-(i*2.17%8.7).toFixed(2)}s`)
-    swing.append(svgNode('path',{d:'M0 -7V-2',stroke:'#D5BA70','stroke-width':'.9'}),
-      svgNode('rect',{x:-2.3,y:-2.5,width:4.6,height:2.5,rx:.7,fill:'#E6C97B'}),
-      svgNode('circle',{cx:0,cy:4,r:5.7,fill:`url(#${i%2?'garland-ruby':'garland-gold'})`}),
-      svgNode('path',{d:'M-2.7 2.2Q-3.6 3.8 -2.7 5.3',fill:'none',stroke:'#FFF6DE','stroke-width':'.9','stroke-linecap':'round',opacity:'.78'}))
-    orn.append(swing);svg.append(orn)
-    // Red holly berries are small, distinct accents on opposing branch tips.
-    const bx=x+25,by=branchY(bx)-1.5
-    for(const [a,b,r] of [[-2,1,2.1],[2,1.9,2.2],[0,-2.1,2.3]]){
-      svg.append(svgNode('circle',{cx:n(bx+a),cy:n(by+b),r,fill:'#C94748',stroke:'#7D2731','stroke-width':'.45'}),
-        svgNode('circle',{cx:n(bx+a-.5),cy:n(by+b-.65),r:.6,fill:'#FFB3A7',opacity:'.9'}))
+}
+
+function pendant(svg, x, top, drop, kind, phase) {
+  const anchor = svgNode('g', { transform: 'translate(' + point(x, top) + ')' })
+  const swing = svgNode('g', { class: 'fir-pendant' })
+  swing.style.setProperty('--sway-offset', round(-phase) + 's')
+  swing.style.setProperty('--period', round(5.5 + phase % 2.8) + 's')
+  swing.append(path('M0 0 V' + drop, { stroke: '#d8b15d', 'stroke-width': .85 }))
+  const ornament = svgNode('g', { transform: 'translate(0 ' + drop + ')' })
+  if (kind === 'star') {
+    ornament.append(use('star'), use('spark', { transform: 'translate(-3 -2) scale(.67)', class: 'fir-glint' }))
+  } else {
+    const r = kind === 'ruby' ? 7.5 : 4.6
+    ornament.append(
+      use('cap', { transform: `translate(0 ${-r - 2.4}) scale(.78)` }),
+      svgNode('circle', { r, fill: 'url(#fir-' + kind + ')' }),
+      svgNode('ellipse', { rx: r * .26, ry: r * .13, transform: `translate(${point(-r * .35, -r * .48)}) rotate(-39)`, fill: '#fffce7', opacity: .94 }),
+    )
+    if (kind === 'ruby') {
+      ornament.append(
+        path('M-7.3 1 Q0 5 7.3 1 M-6.7 3.2 Q0 7 6.7 3.2', { fill: 'none', stroke: '#ffd587', 'stroke-width': .72 }),
+        use('spark', { transform: 'translate(2.5 -2) scale(.56)', class: 'fir-glint' }),
+      )
     }
   }
-  for (let i=0;i<count;i++) {
-    const x=(i+.5)*step+((i%3)-1)*2.1, y=branchY(x)+7.3+((i%3)-1)*1.5
-    const angle=[-20,12,-7,17,0,-13][i%6]
-    const lamp=svgNode('g',{class:'garland-lamp',transform:`translate(${n(x)} ${n(y)}) rotate(${angle})`})
-    lamp.style.setProperty('--lamp-color', colors[i%colors.length])
-    lamp.style.setProperty('--lamp-delay', `${-((i*1.63)%7.2).toFixed(2)}s`)
-    lamp.style.setProperty('--wave-delay', `${-(count-i)*5.4/count}s`)
-    lamp.style.setProperty('--lamp-duration', `${(4.2+(i%5)*.57).toFixed(2)}s`)
-    const swing=svgNode('g',{class:'garland-bulb-sway garland-wind'})
-    swing.style.setProperty('--wind-duration',`${(8.8+(i%4)*.83).toFixed(2)}s`)
-    swing.style.setProperty('--wind-delay',`${-(i*1.19%8.8).toFixed(2)}s`)
-    const light=svgNode('g',{class:'garland-light'})
-    light.append(svgNode('ellipse',{class:'garland-halo',cx:0,cy:8,rx:11,ry:12}),
-      svgNode('path',{class:'garland-glass',d:'M-3.1 3.2 Q-5.3 7 -4.4 11 Q-3.4 14.2 0 15.2 Q3.4 14.2 4.4 11 Q5.3 7 3.1 3.2Z'}),
-      svgNode('path',{class:'garland-glint',d:'M-2.2 6.6 Q-3 9 -2.1 11',fill:'none','stroke-linecap':'round'}))
-    swing.append(light,svgNode('rect',{class:'garland-socket',x:-2.8,y:.4,width:5.6,height:3.9,rx:1.2}))
-    lamp.append(swing);svg.append(lamp)
+  swing.append(ornament)
+  anchor.append(swing)
+  svg.append(anchor)
+}
+
+function bulb(svg, index, x, y, angle, random) {
+  const tint = index % 8
+  const anchor = svgNode('g', { class: 'garland-lamp fir-tone-' + tint, transform: `translate(${point(x, y)}) rotate(${angle})` })
+  const swing = svgNode('g', { class: 'fir-pendant' })
+  const light = svgNode('g', { class: 'garland-light' })
+  // Coloured glass stays visible even at minimum brightness. Light is additive.
+  const contour = 'M-2.7 3 C-3.1 5 -5.3 6 -5.3 10 A5.3 5.3 0 0 0 5.3 10 C5.3 6 3.1 5 2.7 3Z'
+  swing.append(
+    path('M0 -5 V1', { stroke: '#d7b05f', 'stroke-width': .9 }),
+    path(contour, { fill: 'currentColor', stroke: '#29190f', 'stroke-opacity': .32, 'stroke-width': .9 }),
+    path(contour, { fill: 'url(#fir-glass)' }),
+  )
+  light.append(
+    svgNode('ellipse', { cx: 0, cy: 8, rx: 17.5, ry: 16, fill: 'url(#fir-pool-' + tint + ')', class: 'garland-halo' }),
+    svgNode('ellipse', { cx: 0, cy: 10, rx: 4.9, ry: 5.6, fill: 'url(#fir-filament)' }),
+  )
+  swing.append(light, use('cap'),
+    path('M-2.4 6.4 Q-4.1 8.3 -3.7 10.1', { stroke: '#fff', 'stroke-width': 1.15, fill: 'none', 'stroke-linecap': 'round', opacity: .94 }),
+    svgNode('circle', { cx: 1.6, cy: 12.6, r: .78, fill: '#fff', opacity: .75 }),
+  )
+  anchor.style.setProperty('--twinkle', round(3.2 + random() * 2.9) + 's')
+  anchor.style.setProperty('--offset', round(-random() * 6) + 's')
+  anchor.style.setProperty('--chase', round((index % 12 - 12) * .38) + 's')
+  anchor.style.setProperty('--sway-offset', round(-x / 44) + 's')
+  anchor.style.setProperty('--period', round(5.8 + random() * 1.8) + 's')
+  anchor.append(swing)
+  svg.append(anchor)
+}
+
+function drawGarland(w) {
+  const height = 42
+  const spans = Math.max(1, Math.round(w / 177))
+  const step = w / spans
+  const heightAt = x => 3 + 9 * Math.sin(Math.PI * x / step) ** 2
+  // Fixed seed keeps the silhouette consistent across tab changes and resizes.
+  let seed = 428721
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+  const svg = svgNode('svg', { viewBox: `0 0 ${w} ${height}`, width: '100%', height, focusable: 'false' })
+  const defs = svgNode('defs')
+  ornaments(defs)
+  svg.append(defs)
+  evergreen(svg, defs, w, heightAt, random)
+
+  // Each span has reserved attachment points. The ornaments cannot collide
+  // with the lights when the number of spans changes at a different width.
+  for (let b = 0; b < spans; b++) {
+    const at = part => step * (b + part)
+    const wire = []
+    const wireY = t => heightAt(at(t)) + 4 + 3.5 * Math.sin(t * Math.PI * 4)
+    for (let i = 0; i <= 36; i++) wire.push(point(at(i / 36), wireY(i / 36)))
+    svg.append(path('M' + wire.join(' '), {
+      stroke: '#ffee9e', 'stroke-width': 1.35, 'stroke-linecap': 'round',
+      'stroke-dasharray': '.55 4.1', fill: 'none', opacity: .84,
+    }))
+    if (b) pendant(svg, at(0), 6, 18, 'star', b * 3.1)
+    pendant(svg, at(.5), 14, 16, 'ruby', b * 3.3 + .8)
+    for (const t of [.22, .78]) {
+      const x = at(t)
+      pendant(svg, x, heightAt(x) + 1, 10.5, 'gold', x / 43)
+      svg.append(use('berries', { transform: `translate(${point(at(t < .5 ? .155 : .845), 6)}) rotate(${t * 99})` }))
+    }
+    for (const [j, t] of [.095, .347, .653, .905].entries()) {
+      bulb(svg, b * 4 + j, at(t), heightAt(at(t)) + [6, 8, 6, 7][j], [-14, 7, -9, 13][j], random)
+    }
+    for (const [j, t] of [.017, .26, .423, .56, .71, .936].entries()) {
+      const x = at(t)
+      const y = j % 2 ? wireY(t) : heightAt(x) + 3
+      const pin = svgNode('g', { transform: 'translate(' + point(x, y) + ')' })
+      const spark = svgNode('g', { class: 'fir-firefly' })
+      spark.style.setProperty('--offset', round(-random() * 6) + 's')
+      spark.style.setProperty('--trace', round(((b * 6 + j) % 18 - 18) * .32) + 's')
+      spark.append(svgNode('circle', { r: 6.8, fill: 'url(#fir-pin)' }))
+      if (j % 3 !== 2) spark.append(use('spark', { transform: 'scale(.9)' }))
+      pin.append(spark)
+      svg.append(pin)
+    }
   }
   layer.replaceChildren(svg)
 }

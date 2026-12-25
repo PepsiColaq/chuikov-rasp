@@ -1,62 +1,144 @@
-/* Decorative band is independent of page scrolling and never covers controls. */
+/* One fixed, non-interactive band above the existing header. */
 .winter-garland {
-  position: fixed; height: 42px; z-index: 9; overflow: hidden;
-  pointer-events: none; contain: layout paint style;
-  --garland-wire: #A8AA68; --garland-socket: #3B5D46;
-  --garland-glow-opacity: .28;
+  position: fixed;
+  height: 42px;
+  z-index: 9;
+  overflow: hidden;
+  pointer-events: none;
+  contain: layout paint style;
+  --halo: .54;
+  --bulb-0: #f05350;
+  --bulb-1: #ffa728;
+  --bulb-2: #22d7ba;
+  --bulb-3: #ffbf50;
+  --bulb-4: #538fff;
+  --bulb-5: #ff7757;
+  --bulb-6: #ad7aff;
+  --bulb-7: #ffbd46;
 }
-.winter-garland[hidden],.garland-preference[hidden] { display:none !important; }
+html[data-theme=dark] .winter-garland { --halo: .94; }
+.winter-garland[hidden], .garland-preference[hidden] { display: none !important; }
 .winter-garland svg { display: block; overflow: hidden; }
-html[data-theme='dark'] .winter-garland { --garland-wire: #B5B66C; --garland-socket: #77907A; --garland-glow-opacity: .53; }
-.garland-pine-base { stroke:#20493A; stroke-width:9; stroke-linecap:round; opacity:.96; }
-.garland-stems { stroke:#375B3E; stroke-width:1.6; stroke-linecap:round; }
-.garland-needles { stroke-linecap:round; stroke-linejoin:round; }
-.garland-needles-0 { stroke:#1C4E3A; stroke-width:1.7; }
-.garland-needles-1 { stroke:#286348; stroke-width:1.5; }
-.garland-needles-2 { stroke:#367B53; stroke-width:1.35; }
-.garland-needles-3 { stroke:#539A67; stroke-width:1.15; }
-.garland-needles-4 { stroke:#80B883; stroke-width:.9; }
-.garland-beads { stroke:#E4C675; stroke-linecap:round; stroke-width:1.6; stroke-dasharray:1.4 5; opacity:.86; }
-html[data-theme='dark'] .garland-needles-0 { stroke:#29573F; }
-html[data-theme='dark'] .garland-needles-1 { stroke:#357052; }
-html[data-theme='dark'] .garland-needles-2 { stroke:#499365; }
-html[data-theme='dark'] .garland-needles-3 { stroke:#6AAE7C; }
-html[data-theme='dark'] .garland-needles-4 { stroke:#99CDA3; }
-.garland-socket { fill: var(--garland-socket); }
-.garland-glass { fill: var(--lamp-color); stroke: color-mix(in srgb,var(--lamp-color),#283c4a 18%); stroke-width: .7; }
-.garland-glint { stroke: #fff; stroke-width: 1.5; opacity: .76; }
-.garland-halo { fill: var(--lamp-color); opacity: var(--garland-glow-opacity); filter: blur(3px); }
-.garland-light { opacity: .93; }
-/* Wind is separate from the lighting mode. Anchors remain motionless while the
-   foliage and dangling ornaments respond gently, with independent phases. */
-.garland-foliage-cluster { transform-box: fill-box; transform-origin: 50% 16%; animation: garland-fir-breeze var(--wind-duration) var(--wind-delay) ease-in-out infinite; }
-.garland-ornament-sway { transform-box: fill-box; transform-origin: 50% 0%; animation: garland-ornament-breeze var(--wind-duration) var(--wind-delay) ease-in-out infinite; }
-.garland-bulb-sway { transform-box: fill-box; transform-origin: 50% 17%; animation: garland-bulb-breeze var(--wind-duration) var(--wind-delay) ease-in-out infinite; }
-.garland-halo { transform-box: fill-box; transform-origin: center; }
-.winter-garland[data-mode='twinkle'] .garland-light { animation: garland-breathe var(--lamp-duration) var(--lamp-delay) ease-in-out infinite; }
-.winter-garland[data-mode='twinkle'] .garland-halo { animation: garland-halo-breathe var(--lamp-duration) var(--lamp-delay) ease-in-out infinite; }
-.winter-garland[data-mode='wave'] .garland-light { animation: garland-wave 5.4s var(--wave-delay) ease-in-out infinite; }
-.winter-garland[data-mode='wave'] .garland-halo { animation: garland-halo-wave 5.4s var(--wave-delay) ease-in-out infinite; }
-.winter-garland[data-mode='warm'] .garland-lamp { --lamp-color: #F7BF65 !important; }
-.winter-garland[data-mode='warm'] .garland-light { animation: garland-breathe 7.2s var(--lamp-delay) ease-in-out infinite; }
-.winter-garland[data-mode='warm'] .garland-halo { animation: garland-halo-breathe 7.2s var(--lamp-delay) ease-in-out infinite; }
-.winter-garland.is-garland-paused :is(.garland-light,.garland-halo,.garland-wind) { animation-play-state: paused; }
-@keyframes garland-fir-breeze {
-  0%,100% { transform: translate(-.5px,0) rotate(-.65deg); }
-  29% { transform: translate(1.05px,.7px) rotate(1.25deg); }
-  62% { transform: translate(-.85px,.25px) rotate(-1.35deg); }
-  82% { transform: translate(.3px,.5px) rotate(.65deg); }
+
+.fir-layer-0 { --pine: #073730; --leaf: #115041; --tip: #25604a; --frost: #608663; }
+.fir-layer-1 { --pine: #14523c; --leaf: #247455; --tip: #41916c; --frost: #a1c9a1; }
+.fir-layer-2 { --pine: #1c624b; --leaf: #398865; --tip: #6aad80; --frost: #d6ebcf; }
+.fir-needle-0 { fill: var(--pine); }
+.fir-needle-1 { fill: var(--leaf); }
+.fir-needle-2 { fill: var(--tip); }
+.fir-needle-3 { fill: var(--frost); }
+.fir-tone-0 { color: var(--bulb-0); }
+.fir-tone-1 { color: var(--bulb-1); }
+.fir-tone-2 { color: var(--bulb-2); }
+.fir-tone-3 { color: var(--bulb-3); }
+.fir-tone-4 { color: var(--bulb-4); }
+.fir-tone-5 { color: var(--bulb-5); }
+.fir-tone-6 { color: var(--bulb-6); }
+.fir-tone-7 { color: var(--bulb-7); }
+.garland-halo { opacity: var(--halo); }
+.garland-light { opacity: .88; }
+.fir-firefly { opacity: .85; }
+.fir-glint { opacity: .78; }
+
+.winter-garland[data-mode=warm] {
+  --bulb-0: #ff982c; --bulb-1: #ffdb85; --bulb-2: #ffb643; --bulb-3: #ffda7c;
+  --bulb-4: #ffae46; --bulb-5: #ffda8b; --bulb-6: #ffa538; --bulb-7: #ffde98;
 }
-@keyframes garland-ornament-breeze { 0%,100% { transform: rotate(-4.5deg); } 32% { transform: rotate(6deg); } 69% { transform: rotate(-3.8deg); } }
-@keyframes garland-bulb-breeze { 0%,100% { transform: rotate(-3.5deg); } 30% { transform: rotate(4.5deg); } 66% { transform: rotate(-2.8deg); } }
-/* Smooth light waves, not abrupt flashes. Different phase per lamp creates
-   the impression of natural fairy lights warming up and softly fading. */
-@keyframes garland-breathe { 0%,100% { opacity: .46; } 20% { opacity: .71; } 46% { opacity: 1; } 66% { opacity: .83; } 83% { opacity: .55; } }
-@keyframes garland-wave { 0%,100% { opacity: .44; } 17% { opacity: .72; } 31% { opacity: 1; } 47% { opacity: .88; } 68% { opacity: .5; } }
-@keyframes garland-halo-breathe { 0%,100% { opacity: calc(var(--garland-glow-opacity)*.60); transform: scale(.88); } 46% { opacity: calc(var(--garland-glow-opacity)*1.15); transform: scale(1.11); } 72% { opacity: var(--garland-glow-opacity); transform: scale(.98); } }
-@keyframes garland-halo-wave { 0%,100% { opacity: calc(var(--garland-glow-opacity)*.55); transform: scale(.86); } 31% { opacity: calc(var(--garland-glow-opacity)*1.19); transform: scale(1.13); } 57% { opacity: var(--garland-glow-opacity); transform: scale(1); } }
-@media (prefers-reduced-motion: reduce) { .winter-garland :is(.garland-light,.garland-halo,.garland-wind) { animation: none !important; } .winter-garland .garland-light { opacity: .95; } }
-html:not(.ui-motion) .winter-garland :is(.garland-light,.garland-halo,.garland-wind) { animation: none !important; }
+.winter-garland[data-mode=ice] {
+  --bulb-0: #77f4cf; --bulb-1: #56dfff; --bulb-2: #729dff; --bulb-3: #b19dff;
+  --bulb-4: #d09bff; --bulb-5: #929eff; --bulb-6: #68dcff; --bulb-7: #67face;
+}
+.winter-garland[data-mode=stars] {
+  --bulb-0: #ffcd5c; --bulb-1: #8db4ff; --bulb-2: #ffe599; --bulb-3: #7987ff;
+  --bulb-4: #ffdf91; --bulb-5: #8885f2; --bulb-6: #ffcb59; --bulb-7: #91ceff;
+}
+
+/* The sockets pivot around local (0,0). The lights move with their glass.
+   Changing the light sequence leaves the small pendulum motions in phase. */
+@media (prefers-reduced-motion: no-preference) {
+  html.ui-motion .winter-garland :is(.garland-lamp, radialGradient) {
+    transition: color .56s ease-in-out;
+  }
+  html.ui-motion .winter-garland:not([data-mode=steady]) {
+    & .fir-pendant {
+      transform-origin: 0 0;
+      animation: fir-swing var(--period) var(--sway-offset) ease-in-out infinite;
+    }
+    & .fir-tip {
+      animation: fir-drift 8.8s var(--sway-offset) ease-in-out infinite;
+    }
+    & .fir-glint { animation: fir-shine 6.7s var(--sway-offset) ease-in-out infinite; }
+    & .fir-firefly { animation: fir-sparkle 5.8s var(--offset) ease-in-out infinite; }
+  }
+  html.ui-motion .winter-garland[data-mode=twinkle] .garland-light {
+    animation: fir-twinkle var(--twinkle) var(--offset) ease-in-out infinite;
+  }
+  html.ui-motion .winter-garland[data-mode=wave] .garland-light {
+    animation: fir-wave 4.56s var(--chase) ease-in-out infinite;
+  }
+  html.ui-motion .winter-garland[data-mode=warm] .garland-light {
+    animation: fir-candle 6.8s var(--offset) ease-in-out infinite;
+  }
+  html.ui-motion .winter-garland[data-mode=ice] .garland-light {
+    animation: fir-aurora 9.12s var(--chase) ease-in-out infinite;
+  }
+  html.ui-motion .winter-garland[data-mode=stars] .garland-light { opacity: .68; }
+  html.ui-motion .winter-garland[data-mode=stars] .fir-firefly {
+    animation: fir-trace 5.76s var(--trace) ease-in-out infinite;
+  }
+  html.ui-motion .winter-garland.is-garland-paused * { animation-play-state: paused !important; }
+}
+@keyframes fir-swing {
+  0%, 100% { transform: rotate(-3.7deg); }
+  27% { transform: rotate(4.5deg); }
+  49% { transform: rotate(-1.6deg); }
+  72% { transform: rotate(2.2deg); }
+}
+@keyframes fir-drift {
+  0%, 100% { translate: 0 -.3px; }
+  32% { translate: .65px .75px; }
+  71% { translate: -.4px .3px; }
+}
+@keyframes fir-shine {
+  0%, 41%, 76%, 100% { opacity: .13; }
+  54% { opacity: 1; }
+}
+@keyframes fir-sparkle {
+  0%, 100% { opacity: .36; transform: scale(.72); }
+  31% { opacity: .8; transform: scale(.9); }
+  56% { opacity: .48; transform: scale(.79); }
+  78% { opacity: 1; transform: scale(1.09); }
+}
+@keyframes fir-twinkle {
+  0%, 100% { opacity: .32; }
+  32% { opacity: .94; }
+  51% { opacity: .68; }
+  73% { opacity: 1; }
+}
+@keyframes fir-wave {
+  0%, 100% { opacity: 1; }
+  21% { opacity: .36; }
+  50% { opacity: .17; }
+  78% { opacity: .35; }
+}
+@keyframes fir-candle {
+  0%, 100% { opacity: .77; }
+  29% { opacity: 1; }
+  61% { opacity: .62; }
+  79% { opacity: .89; }
+}
+@keyframes fir-aurora {
+  0%, 100% { opacity: .34; }
+  30% { opacity: .98; }
+  61% { opacity: .5; }
+  79% { opacity: .92; }
+}
+@keyframes fir-trace {
+  0%, 100% { opacity: 1; transform: rotate(0) scale(1.45); }
+  16% { opacity: .46; transform: rotate(18deg) scale(.8); }
+  52% { opacity: .18; transform: rotate(25deg) scale(.58); }
+  87% { opacity: .47; transform: rotate(-15deg) scale(.78); }
+}
 /* Reserve a small strip only when the garland is active; safe-area stays intact. */
 html.has-winter-garland #app > .topbar { padding-top: calc(47px + env(safe-area-inset-top,0px)); }
 @media (max-width:1023px),(hover:none),(pointer:coarse) {
