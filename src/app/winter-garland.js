@@ -1,13 +1,14 @@
 // A single decoration lives outside the application tree, so changing tabs and
 // background redraws never restart the lights. It never receives pointer input.
-const KEY = 'rasp_winter_garland_mode_v1'
+// v2 makes «Звездопад» the initial mode once per device; subsequent choices persist.
+const KEY = 'rasp_winter_garland_mode_v2'
 export const GARLAND_MODES = Object.freeze([
   ['twinkle', 'Мерцание'], ['wave', 'Перелив'], ['warm', 'Тёплый свет'],
   ['ice', 'Сияние'], ['stars', 'Звездопад'],
   ['steady', 'Ровный свет'], ['off', 'Выключена'],
 ])
 const validMode = value => GARLAND_MODES.some(([id]) => id === value)
-let mode = 'twinkle'
+let mode = 'stars'
 let enabled = false
 let layer = null
 let watched = false
@@ -291,7 +292,7 @@ export function syncWinterGarland(globalEnabled) {
     window.addEventListener('resize', queuePosition, { passive:true })
     window.addEventListener('storage', event => {
       if (event.key !== KEY && event.key !== null) return
-      if (!validMode(event.newValue)) mode = 'twinkle'
+      if (!validMode(event.newValue)) mode = 'stars'
       syncWinterGarland(enabled)
     })
     watched=true
