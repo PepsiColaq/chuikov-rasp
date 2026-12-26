@@ -15,6 +15,7 @@ import { DAY_NAMES } from '../data/seed.js'
 import { icon } from '../lib/mobile-ui.js'
 import { searchGroups } from '../lib/group-match.js'
 import { groupByDate, parseScheduleBook, parseTeacherFullNames, resolveShift } from '../lib/schedule-import.js'
+import { summarizeSessionImport } from '../lib/session-import-diff.js'
 import { readXlsx, readXlsxAllSheets } from '../lib/xlsx.js'
 import { addAdmin, curatorCreate, curatorRevoke, curatorsList, listAdmins, newStudentCode, revokeAdmin } from '../lib/journal.js'
 import { privacyParagraphs, termsParagraphs } from '../lib/legal.js'
@@ -669,6 +670,7 @@ const scheduleImport = {
   replace: true,
   last: null,
   fullNames: 0,
+  pendingNames: [],
 }
 
 /**
@@ -754,6 +756,7 @@ export function renderScheduleImport() {
 
     const matched = rep.groups.filter((g) => g.siteId)
     const days = groupByDate(rep.lessons)
+    const diff = summarizeSessionImport(rep.lessons, getDb()?.sessionLessons || [], scheduleImport.replace !== false)
     preview.append(
       el('div', { className: 'import-stats' }, [
         el('span', { text: `Пар: ${rep.lessons.length}` }),
@@ -767,6 +770,22 @@ export function renderScheduleImport() {
           : null,
       ]),
     )
+    const changedGroups = diff.perGroup.filter(g => g.added || g.changed || g.removed)
+    const describe = g => `+${g.added} · изменено ${g.changed} · −${g.removed}${g.duplicates ? ` · совпадений ${g.duplicates}` : ''}`
+    preview.append(el('div', { className: 'card import-preview-summary' }, [
+      el('strong', { text: `Изменения в ${diff.affectedGroups} группах (предварительно)` }),
+      el('p', { className: 'muted', text: `${describe(diff)} · без изменений ${diff.unchanged}` }),
+      diff.outsideInput ? el('p', { className: 'import-warn', text: `Внимание: ${diff.outsideInput} старых пар удалятся на датах и в группах, для которых в файле нет новой пары.` }) : null,
+      diff.duplicates ? el('p', { className: 'import-warn', text: `Режим добавления: ${diff.duplicates} пар уже есть; появятся дубликаты.` }) : null,
+      changedGroups.length ? el('details', {}, [
+        el('summary', { text: `По группам (${changedGroups.length})` }),
+        el('div', { className: 'import-days' }, changedGroups.map(g => el('span', { className: 'import-day' }, [
+          el('strong', { text: getGroup(g.groupId)?.name || g.groupId }),
+          el('span', { text: describe(g) }),
+        ]))),
+      ]) : null,
+      el('p', { className: 'muted', text: 'Сравнение с последней загруженной копией расписания. При импорте с заменой старые пары не восстанавливаются кнопкой удаления пачки.' }),
+    ]))
     if (rep.dates.length) {
       preview.append(
         el('p', {
@@ -799,6 +818,7 @@ export function renderScheduleImport() {
     scheduleImport.baseReport = null
     scheduleImport.book = null
     scheduleImport.fullNames = 0
+    scheduleImport.pendingNames = []
     scheduleImport.fileName = file?.name || ''
     if (!file) return paint()
     try {
@@ -813,12 +833,10 @@ export function renderScheduleImport() {
       for (let i = 1; i < sheets.length; i++) {
         extraNames.push(...parseTeacherFullNames(sheets[i].rows))
       }
-      if (extraNames.length) {
-        setFullTeacherNames(extraNames)
-        scheduleImport.fullNames = extraNames.length
-      }
+      scheduleImport.pendingNames = extraNames
+      scheduleImport.fullNames = extraNames.length
       scheduleImport.baseReport = parseScheduleBook(first, { siteGroups: listGroups(), shiftDays: 0 })
-      scheduleImport.report = scheduleImport.baseReport
+      reparse()
       scheduleImport.last = null
     } catch (err) {
       scheduleImport.error = err?.message || 'Не удалось прочитать файл'
@@ -975,6 +993,7 @@ export function renderScheduleImport() {
   })
   replaceBox.addEventListener('change', () => {
     scheduleImport.replace = replaceBox.checked
+    paint()
   })
   syncModeFields()
 
@@ -983,21 +1002,24 @@ export function renderScheduleImport() {
     className: 'btn',
     text: 'Импортировать',
     onClick: async () => {
+      if (scheduleImport.busy) return
+      reparse()
+      paint()
       if (!scheduleImport.report?.lessons?.length) {
         flash('Сначала выбери файл с парами', true)
         return
       }
       if (importBtn.disabled) return
       const count = scheduleImport.report.lessons.length
-      if (!confirm(`Импортировать ${count} пар? ${scheduleImport.replace ? 'Старые пары на эти даты у этих групп будут заменены.' : 'Пары добавятся к тем, что уже загружены.'}`)) {
+      const diff = summarizeSessionImport(scheduleImport.report.lessons, getDb()?.sessionLessons || [], scheduleImport.replace !== false)
+      if (!confirm(`Импортировать ${count} пар? Изменения: +${diff.added}, изменено ${diff.changed}, удалено ${diff.removed}, групп ${diff.affectedGroups}. ${diff.outsideInput ? `Внимание: ${diff.outsideInput} старых пар не имеют замены. ` : ''}${diff.duplicates ? `Добавятся ${diff.duplicates} дубликатов. ` : ''}${scheduleImport.replace ? 'Заменённые пары нельзя восстановить удалением пачки.' : 'Пары добавятся к тем, что уже загружены.'}`)) {
         return
       }
       importBtn.disabled = true
       const oldText = importBtn.textContent
       importBtn.textContent = 'Импортирую…'
       try {
-        // Пересчитываем даты под выбранный режим прямо перед отправкой.
-        reparse()
+        // Отправляем именно строки, предварительно подтверждённые в диалоге.
         const rows = scheduleImport.report.lessons.map((l) => ({
           groupId: l.groupId,
           date: l.date,
@@ -1010,6 +1032,7 @@ export function renderScheduleImport() {
           remote: false,
         }))
         const res = await importSessionLessons(rows, { replace: scheduleImport.replace })
+        if (scheduleImport.pendingNames.length) setFullTeacherNames(scheduleImport.pendingNames)
         scheduleImport.last = {
           batch: res?.batch || '',
           imported: res?.imported ?? rows.length,
@@ -1032,14 +1055,14 @@ export function renderScheduleImport() {
   const rollbackBtn = el('button', {
     type: 'button',
     className: 'journal-link',
-    text: scheduleImport.last?.batch ? 'Отменить последний импорт' : 'Отменить последний импорт (нет пачки)',
+    text: scheduleImport.last?.batch ? 'Удалить последний импорт' : 'Удалить последний импорт (нет пачки)',
     onClick: async () => {
       const batch = scheduleImport.last?.batch
       if (!batch) {
         flash('Сначала импортируй — тогда будет что отменять', true)
         return
       }
-      if (!confirm('Удалить пары этого импорта?')) return
+      if (!confirm('Удалить пары этого импорта? Заменённые старые пары не восстановятся.')) return
       try {
         const res = await deleteSessionBatch(batch)
         flash(`Удалено пар: ${res?.deleted ?? 0}`)

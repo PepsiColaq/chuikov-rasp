@@ -15,7 +15,7 @@ import { MORE_UI_V2, NAV_ICONS, NAV_WITH_ICONS, PROFILE_AVATARS, ROLE_LABEL } fr
 import { flash, hapticTap, motionOk, paintFlashSlot, showToast } from '../lib/ui-feedback.js'
 import { isIosDevice, isStandaloneApp, renderInstallCard, setInstallHelpOpen, tryNativeInstall } from '../lib/install.js'
 import { el } from '../lib/security.js'
-import { groupmates, listMyMarks, hasPersonalDiary, setMyContacts, setOwnStudentCode, setStudentRole, staffList, staffSet } from '../lib/journal.js'
+import { accountGroup, canManageRoles, groupmates, listMyMarks, hasPersonalDiary, setMyContacts, setOwnStudentCode, setStudentRole, staffList, staffSet } from '../lib/journal.js'
 import { canCompareGroups, canCompareSession, canUseFreeRooms, clearProfileAvatar, getClosedMessage, getAppSettings, setAppSettings, getGroup, getLocalBanReason, getSession, isLocalDeviceBanned, isRemoteMode, listGroups, loginWithCode, logout, sessionLessonsForGroup, uploadProfileAvatar } from '../lib/store.js'
 import { renderStudentsScreen } from '../journal-ui.js'
 import { checkConnectivity } from '../lib/supabase.js'
@@ -126,7 +126,17 @@ export function renderCabinetCard(session) {
 
   const box = el('div', { className: 'card cabinet-card' })
   const body = el('div', { className: 'cabinet-body', text: 'Считаем…' })
-  box.append(body)
+  const open = el('button', {
+    type: 'button',
+    className: 'cabinet-open',
+    onClick: () => {
+      state.gradesMode = 'current'
+      state.studyMode = 'grades'
+      gotoTab('grades', { animate: true, ownStudy: true })
+      requestAnimationFrame(() => document.querySelector('[data-tab="grades"] .journal-personal-head')?.scrollIntoView?.({ block: 'start', behavior: motionOk() ? 'smooth' : 'auto' }))
+    },
+  }, [icon('grades', 18), 'Открыть дневник', icon('next', 17)])
+  box.append(body, open)
 
   listMyMarks()
     .then((rows) => {
@@ -141,19 +151,7 @@ export function renderCabinetCard(session) {
         )
         return
       }
-      body.replaceChildren(
-        marksSummary(summarizeMarks(list)),
-        el('button', {
-          type: 'button',
-          className: 'cabinet-open',
-          onClick: () => {
-            state.gradesMode = 'current'
-            state.studyMode = 'grades'
-            gotoTab('grades', { animate: true })
-            requestAnimationFrame(() => document.querySelector('[data-tab="grades"] .journal-personal-head')?.scrollIntoView?.({ block: 'start', behavior: motionOk() ? 'smooth' : 'auto' }))
-          },
-        }, [icon('grades', 18), 'Открыть дневник', icon('next', 17)]),
-      )
+      body.replaceChildren(marksSummary(summarizeMarks(list)))
     })
     .catch((err) => {
       body.replaceChildren(
@@ -215,7 +213,7 @@ export function renderMoreStudents() {
     return panel
   }
 
-  const canWrite = canEdit(state.groupId) || session.role === 'admin' || session.role === 'curator'
+  const canWrite = canEdit(accountGroup(session, state.groupId))
   if (!canWrite) {
     panel.append(
       el('div', { className: 'card' }, [
@@ -236,18 +234,24 @@ export function renderMoreStudents() {
 
   // Админ и «все группы» — любой список; староста — только своя группа.
   const allGroups = listGroups()
-  const groups =
-    session.role === 'admin' || session.curatorAll || session.allGroups
-      ? allGroups
-      : allGroups.filter((g) => g.id === session.groupId)
+  const groups = allGroups.filter(g => canEdit(g.id))
 
-  const defaultGroupId = session.groupId || (groups[0] && groups[0].id) || state.groupId
+  const defaultGroupId = accountGroup(session, state.groupId) || groups[0]?.id
+  if (!groups.length) {
+    panel.append(el('p', { className: 'muted', text: 'Уточни группу аккаунта у куратора.' }))
+    return panel
+  }
 
   panel.append(
     el('div', { className: 'card' }, [
       renderStudentsScreen({
         groupId: defaultGroupId,
-        groups: groups.length ? groups : allGroups,
+        onOpenStaff: () => {
+          state.moreScreen = 'group'
+          render({ force: true })
+          requestAnimationFrame(() => document.querySelector('.staff-card')?.scrollIntoView?.({ block: 'start' }))
+        },
+        groups,
         flash: (text, isError) => flash(text, isError),
         onBack: () => {
           state.moreScreen = ''
@@ -349,6 +353,11 @@ export function renderMoreContacts() {
   const card = el('div', { className: 'card' })
   panel.append(card)
 
+  const owner = getSession()
+  if (!hasPersonalDiary(owner)) {
+    card.append(el('p', { text: 'Контакты доступны по личному коду студента.' }))
+    return panel
+  }
   const build = (me) => {
     const phone = el('input', {
       type: 'tel',
@@ -392,7 +401,7 @@ export function renderMoreContacts() {
     })
 
     const form = el('form', { className: 'contacts-form' }, [
-      el('h3', { text: 'Мои контакты' }),
+      el('h3', { text: 'Мои контакты · ' + (getGroup(owner.groupId)?.name || 'Моя группа') }),
       el('p', {
         className: 'muted',
         style: 'margin:0 0 10px',
@@ -418,6 +427,7 @@ export function renderMoreContacts() {
       const btn = form.querySelector('button[type="submit"]')
       if (btn) btn.disabled = true
       try {
+        if (getSession()?.token !== owner.token) throw new Error('Войди в профиль заново')
         await setMyContacts({
           phone: formatPhone(phone.value),
           email: email.value.trim(),
@@ -437,8 +447,11 @@ export function renderMoreContacts() {
   }
 
   card.append(el('p', { className: 'muted', style: 'margin:0', text: 'Загружаем…' }))
-  groupmates(state.groupId)
-    .then((res) => build(res.me))
+  groupmates(owner.groupId)
+    .then(res => {
+      if (!res.me || !res.students.some(st => st.isMe ?? st.isme)) throw new Error('Не удалось подтвердить профиль.')
+      build(res.me)
+    })
     .catch((err) => {
       const msg = String(err?.message || '')
       const notDeployed = /PGRST202|could not find the function|does not exist/i.test(msg)
@@ -452,7 +465,7 @@ export function renderMoreContacts() {
         )
         return
       }
-      build(null)
+      card.replaceChildren(el('p', { className: 'muted', text: 'Не удалось загрузить твои контакты. Открой профиль ещё раз.' }))
     })
 
   return panel
@@ -480,8 +493,7 @@ export function renderMoreOverrides() {
  * Староста видит, кто его замы (до 4) и кто может писать ДЗ (без ограничения).
  * Зам видит только список, без права назначать замов — сервер это тоже проверяет.
  */
-export function paintStaffCard(host, students) {
-  const groupId = state.groupId
+export function paintStaffCard(host, students, groupId) {
   if (!groupId) {
     host.remove()
     return
@@ -489,7 +501,9 @@ export function paintStaffCard(host, students) {
 
   const build = (data) => {
     const canEdit = ['admin', 'curator', 'starosta', 'deputy'].includes(data.me)
+    const roster = data.students?.length ? data.students : students
     const canSetDeputy = ['admin', 'curator', 'starosta'].includes(data.me)
+    const canChangeRole = canManageRoles(groupId) && ['admin', 'curator'].includes(data.me)
     if (!canEdit) {
       host.remove()
       return
@@ -501,6 +515,7 @@ export function paintStaffCard(host, students) {
     const hwIds = new Set(hwEditors.map((d) => String(d.studentId)))
     const newsIds = new Set(newsEditors.map((d) => String(d.studentId)))
     const meDeputyCount = deputies.length
+    const limit = data.deputyLimit || 4
     const canSetNews = ['admin', 'curator', 'starosta', 'deputy'].includes(data.me)
 
     const apply = async (studentId, kind, on) => {
@@ -516,7 +531,7 @@ export function paintStaffCard(host, students) {
     /** Смена роли в students: староста/препод → обычный студент и обратно. */
     const changeRole = async (studentId, role) => {
       try {
-        await setStudentRole(studentId, role)
+        await setStudentRole(studentId, role, groupId)
         const next = await staffList(groupId)
         build(next)
         showToast(role === 'student' ? 'Теперь обычный студент' : 'Роль обновлена')
@@ -526,7 +541,7 @@ export function paintStaffCard(host, students) {
     }
 
     // Компактный список: только те, у кого есть роль, плюс кнопка «назначить».
-    const rows = students.filter((st) => {
+    const rows = roster.filter((st) => {
       const id = String(st.id)
       if (deputyIds.has(id) || hwIds.has(id) || newsIds.has(id)) return true
       return st.role === 'starosta' || st.role === 'teacher'
@@ -536,7 +551,7 @@ export function paintStaffCard(host, students) {
       const id = String(st.id)
       const out = []
       if (st.role === 'starosta' || st.role === 'teacher') {
-        out.push(el('span', { className: 'staff-chip is-deputy', text: 'Староста' }))
+        out.push(el('span', { className: 'staff-chip is-deputy', text: st.role === 'teacher' ? 'Преподаватель' : 'Староста' }))
       }
       if (deputyIds.has(id)) out.push(el('span', { className: 'staff-chip is-deputy', text: 'Зам' }))
       if (hwIds.has(id)) out.push(el('span', { className: 'staff-chip is-hw', text: 'ДЗ' }))
@@ -555,7 +570,7 @@ export function paintStaffCard(host, students) {
       )
     } else {
       rows.forEach((st) => {
-        const name = String(st.fullName || st.surname || '').trim() || 'Без имени'
+        const name = String(st.fullName || st.fullname || st.surname || '').trim() || 'Без имени'
         listBox.append(
           el('div', { className: 'staff-row' }, [
             el('span', { className: 'staff-ava', text: (name.charAt(0) || '?').toUpperCase() }),
@@ -569,18 +584,18 @@ export function paintStaffCard(host, students) {
     }
 
     // Назначение: выпадающий список свободных студентов + выбор роли.
-    const free = students.filter((st) => {
+    const free = roster.filter((st) => {
       const id = String(st.id)
-      return !deputyIds.has(id) && !hwIds.has(id)
+      return (st.role || 'student') === 'student' && !deputyIds.has(id) && !st.isMe && !st.isme && id !== String(getSession()?.codeId)
     })
     const picker = el(
       'select',
-      { className: 'staff-select' },
+      { className: 'staff-select', 'aria-label': 'Студент для назначения роли' },
       [
         el('option', { value: '', text: 'Выбрать студента…' }),
         ...free.map((st) => {
-          const name = String(st.fullName || st.surname || '').trim() || 'Без имени'
-          return el('option', { value: String(st.id), text: name })
+          const name = String(st.fullName || st.fullname || st.surname || '').trim() || 'Без имени'
+          return el('option', { value: String(st.id), text: name + (hwIds.has(String(st.id)) ? ' · ДЗ' : '') })
         }),
       ],
     )
@@ -591,6 +606,11 @@ export function paintStaffCard(host, students) {
         showToast('Сначала выбери студента', true)
         return
       }
+      if ((kind === 'hw' && hwIds.has(id)) || (kind === 'news' && newsIds.has(id))) {
+        showToast('Эти права уже выданы')
+        return
+      }
+      if (kind === 'deputy' && !confirm('Назначить замом студента «' + picker.selectedOptions[0].textContent + '» в группе ' + (getGroup(groupId)?.name || groupId) + '? Будет доступен журнал и построение.')) return
       void apply(id, kind, true)
     }
 
@@ -601,8 +621,8 @@ export function paintStaffCard(host, students) {
           ? el('button', {
               type: 'button',
               className: 'staff-btn',
-              text: meDeputyCount >= 4 ? 'Замов уже 4' : 'Сделать замом',
-              disabled: meDeputyCount >= 4,
+              text: meDeputyCount >= limit ? `Замов уже ${limit}` : 'Назначить зама',
+              disabled: meDeputyCount >= limit,
               onClick: () => give('deputy'),
             })
           : null,
@@ -629,7 +649,7 @@ export function paintStaffCard(host, students) {
       const btns = []
       // Роль «староста» хранится в students.role, а не в group_staff,
       // поэтому её не было видно в списке ниже — и снять было нечем.
-      if ((st.role === 'starosta' || st.role === 'teacher') && canSetDeputy) {
+      if (canChangeRole && (st.role === 'starosta' || (st.role === 'teacher' && data.me === 'admin'))) {
         btns.push(
           el('button', {
             type: 'button',
@@ -672,10 +692,10 @@ export function paintStaffCard(host, students) {
       return btns.length ? el('span', { className: 'staff-revoke-wrap' }, btns) : null
     }
 
-    host.replaceChildren(
+    host.replaceChildren(...[
       el('div', { className: 'staff-head' }, [
         el('h3', { text: 'Роли в группе' }),
-        el('span', { className: 'muted', text: `${meDeputyCount} / 4 замов` }),
+        el('span', { className: 'muted', text: `${meDeputyCount} / ${limit} замов` }),
       ]),
       el('p', {
         className: 'muted staff-hint',
@@ -686,7 +706,7 @@ export function paintStaffCard(host, students) {
       listBox,
       rows.map((st) => revoke(st)).filter(Boolean).length
         ? el('div', { className: 'staff-revoke-list' }, rows.map((st) => {
-            const name = String(st.fullName || st.surname || '').trim() || 'Без имени'
+            const name = String(st.fullName || st.fullname || st.surname || '').trim() || 'Без имени'
             const rev = revoke(st)
             return rev
               ? el('div', { className: 'staff-revoke-row' }, [
@@ -696,14 +716,15 @@ export function paintStaffCard(host, students) {
               : null
           }))
         : null,
-      assignBox,
-    )
+      free.length ? assignBox : el('p', { className: 'muted', text: 'Свободных студентов для назначения пока нет.' }),
+    ].filter(Boolean))
   }
 
   staffList(groupId)
     .then(build)
     .catch((err) => {
       const msg = String(err?.message || '')
+      if (/нет доступа к группе/i.test(msg)) { host.remove(); return }
       const notDeployed = /PGRST202|could not find the function|does not exist/i.test(msg)
       host.replaceChildren(
         el('p', {
@@ -759,16 +780,34 @@ export function renderMoreGroup() {
     return panel
   }
 
+  const session = getSession()
+  const groupId = accountGroup(session, state.groupId)
+  if (groupId && groupId !== state.groupId) {
+    body.before(el('p', { className: 'membership-note', text: 'Твоя группа · ' + (getGroup(groupId)?.name || groupId) +
+      '. Сейчас открыто расписание ' + (getGroup(state.groupId)?.name || 'другой группы') + '.' }))
+  }
+  if (!groupId) {
+    body.textContent = 'Группа аккаунта не определена. Войди заново.'
+    return panel
+  }
   // Роли: сразу видно, кто староста, кто зам, кто может писать ДЗ.
   const staffHost = el('div', { className: 'card staff-card' }, [
     el('p', { className: 'muted', style: 'margin:0', text: 'Загружаем роли…' }),
   ])
-  panel.append(staffHost)
+  if (canEdit(groupId)) body.before(staffHost)
+  else panel.append(staffHost)
 
-  groupmates(state.groupId)
+  groupmates(groupId)
     .then((res) => {
       const list = res.students || []
-      paintStaffCard(staffHost, list)
+      if (getSession()?.token !== session.token) return
+      if (hasPersonalDiary(session) && !list.some(st => st.isMe ?? st.isme)) {
+        staffHost.remove()
+        body.textContent = 'Не удалось найти твой профиль в группе. Обратись к куратору.'
+        return
+      }
+      if (canEdit(groupId) || hasPersonalDiary(session)) paintStaffCard(staffHost, list, groupId)
+      else staffHost.remove()
       if (!list.length) {
         body.replaceChildren(
           el('p', {
@@ -779,7 +818,7 @@ export function renderMoreGroup() {
         )
         return
       }
-      body.replaceChildren(
+      body.replaceChildren(...[
         el('div', { className: 'groupmates-head' }, [
           el('h3', { text: res.groupName || 'Моя группа' }),
           el('span', { className: 'muted', text: `${list.length} чел.` }),
@@ -830,17 +869,17 @@ export function renderMoreGroup() {
             ])
           }),
         ),
-        el('button', {
+        res.me && list.some(st => st.isMe ?? st.isme) ? el('button', {
           type: 'button',
           className: 'btn secondary',
           style: 'margin:10px 0 4px;width:100%',
-          text: 'Изменить мои контакты',
+          text: 'Мои контакты · ' + (res.groupName || 'Моя группа'),
           onClick: () => {
             state.moreScreen = 'contacts'
             render({ force: true })
           },
-        }),
-      )
+        }) : null,
+      ].filter(Boolean))
     })
     .catch((err) => {
       const msg = String(err?.message || '')
@@ -855,7 +894,7 @@ export function renderMoreGroup() {
         }),
       )
       // Не оставляем карточку ролей навсегда в состоянии «Загружаем роли…».
-      paintStaffCard(staffHost, [])
+      staffHost.remove()
     })
 
   return panel
@@ -871,6 +910,7 @@ function sessionHasLessons() {
 export function renderMoreV2() {
   const group = getGroup(state.groupId)
   const session = getSession()
+  const membership = session?.groupId ? getGroup(session.groupId) : null
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark'
   const panel = el('div', { className: 'panel more-v2' }, [])
 
@@ -915,7 +955,7 @@ export function renderMoreV2() {
             el('div', { className: 'more-profile-name', text: label }),
             el('div', { className: 'more-profile-line' }, [
               el('span', { className: 'more-role-badge', text: roleText }),
-              group ? el('span', { className: 'more-profile-group', text: group.name }) : null,
+              membership ? el('span', { className: 'more-profile-group', text: membership.name }) : null,
             ]),
             renderProfileAvatarControls(session),
           ]),
@@ -945,18 +985,18 @@ export function renderMoreV2() {
       sub: group ? `Сейчас: ${group.name}` : 'Выбрать группу',
       onClick: () => openGroupPicker(),
     }),
-    session
+    session && accountGroup(session, state.groupId)
       ? moreSettingsRow({
           icon: 'group',
           title: 'Моя группа',
-          sub: 'Одногруппники и роли',
+          sub: membership ? membership.name + ' · Одногруппники и роли' : 'Одногруппники и роли',
           onClick: () => {
             state.moreScreen = 'group'
             render({ force: true })
           },
         })
       : null,
-    session && (session.role === 'student' || String(session.codeId || '').startsWith('st_'))
+    hasPersonalDiary(session)
       ? moreSettingsRow({
           icon: 'contact',
           title: 'Мои контакты',
@@ -976,11 +1016,11 @@ export function renderMoreV2() {
         render({ force: true })
       },
     }),
-    session && (session.role === 'admin' || session.role === 'curator' || session.allGroups || canEdit(state.groupId))
+    session && canEdit(accountGroup(session, state.groupId))
       ? moreSettingsRow({
           icon: 'key',
-          title: 'Коды студентов',
-          sub: 'Выдать код, роли, добавить или убрать студента',
+          title: 'Состав и коды группы',
+          sub: canManageRoles(accountGroup(session, state.groupId)) ? 'Коды и основные роли' : 'Коды студентов · назначение зама',
           onClick: () => {
             state.moreScreen = 'students'
             render({ force: true })
@@ -1736,7 +1776,7 @@ export function renderNav() {
     { id: 'home', label: 'Главная' },
     { id: 'schedule', label: 'Расписание' },
     { id: 'grades', label: 'Учёба' },
-    { id: 'teachers', label: 'Справочник' },
+    { id: 'teachers', label: 'Поиск' },
     { id: 'more', label: 'Профиль' },
   ]
   const nav = el(

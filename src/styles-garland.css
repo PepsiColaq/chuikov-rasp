@@ -158,3 +158,16 @@ html.has-winter-garland #app > .topbar { padding-top: calc(47px + env(safe-area-
 .garland-global-setting[aria-checked='true'] .winter-snow-switch { background: var(--accent); }
 .garland-global-setting[aria-checked='true'] .winter-snow-switch::after { transform: translateX(18px); }
 .garland-global-setting:disabled { opacity: .6; }
+
+/* Keep the preference label readable on narrow phones. */
+@media (max-width: 360px) {
+  .garland-preference { gap: 9px; }
+  .garland-preference .more-row-text { flex: 1 1 0; }
+  .garland-preference .garland-mode-select { width: 112px; max-width: 112px; flex: 0 0 112px; font-size: 13px; padding-inline: 5px; }
+  .garland-preference .more-row-title { white-space: normal; overflow-wrap: normal; }
+}
+@media (max-width: 335px) {
+  .garland-preference { display: grid; grid-template-columns: 38px minmax(0, 1fr); column-gap: 12px; row-gap: 6px; }
+  .garland-preference > .more-row-ico { grid-row: span 2; align-self: center; }
+  .garland-preference .garland-mode-select { grid-column: 2; width: 100%; max-width: 100%; }
+}

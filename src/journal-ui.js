@@ -1,7 +1,9 @@
+import { sessionLessonsForGroup } from './lib/store.js'
 import { icon, subjectLabel } from './lib/mobile-ui.js'
-import { marksSummary, scoreText, summarizeMarks } from './lib/diary.js'
+import { diarySubjectKey, marksSummary, scoreText, summarizeMarks } from './lib/diary.js'
 import { disclosure } from './lib/disclosure.js'
 import { el } from './lib/security.js'
+import { motionOk, replaceDayPanel } from './lib/ui-feedback.js'
 import {
   addGrade as addGradeRpc,
   addStudent,
@@ -22,10 +24,15 @@ import {
   restoreStudent,
   setOwnStudentCode,
   setStudentCode,
+  canManageRoles,
   setStudentRole,
   upsertMark,
 } from './lib/journal.js'
 import { DAY_SHORT } from './data/seed.js'
+import { stableWeekDays, visibleWeekDay } from './lib/week-strip.js'
+import { getHomework, getSemesterLabel } from './lib/store.js'
+import { FORMATION_SKIP_SUBJECT } from './lib/constants.js'
+import { academicPeriods, termOf } from './lib/academic-periods.js'
 import {
   addStarostaCode,
   getSession,
@@ -125,7 +132,7 @@ export function renderGradesTab(ctx) {
         el('h3', { text: 'Оценки' }),
         el('p', {
           className: 'muted',
-          text: 'Войди по личному коду, чтобы увидеть оценки и посещаемость. Старостам и преподавателям доступен журнал группы.',
+          text: 'Войди по своему коду доступа, чтобы открыть личный журнал. После входа сайт определит твою группу. Домашку можно посмотреть и без входа.',
         }),
         el('button', {
           className: 'btn mobile-only', type: 'button', text: 'Войти по коду',
@@ -142,19 +149,36 @@ export function renderGradesTab(ctx) {
   }
   const hasOwn = hasPersonalDiary(session)
   const allowed = canGradeGroup(session, ctx.state.groupId)
+  const ownGroup = ctx.getGroup(session.groupId)
+  const selectedGroup = ctx.getGroup(ctx.state.groupId)
+  const otherGroup = !!(hasOwn && ownGroup && selectedGroup && ownGroup.id !== selectedGroup.id)
+  if (otherGroup) {
+    const plan = academicPeriods(selectedGroup, getSemesterLabel(), ctx.todayISO())
+    wrap.append(el('div', { className: 'card journal-selected-group' }, [
+      el('strong', { text: 'Выбранная группа · ' + selectedGroup.name }),
+      el('p', { className: 'muted', text: plan.known
+        ? (plan.current ? 'Сейчас ' + plan.current + ' из ' + plan.count + ' семестров' : 'Всего семестров: ' + plan.count)
+        : 'Курс и срок обучения требуют уточнения' }),
+    ]))
+  }
   const ownHeading = () => el('div', { className: 'journal-personal-head' }, [
-    el('h3', { text: "Моя успеваемость" }), el('p', { className: 'muted', text: "Ваши оценки и посещаемость" }),
+    el('h3', { text: "Моя успеваемость" }), el('p', { className: 'muted', text: ownGroup ? ownGroup.name + ' · Ваши оценки и посещаемость' : "Ваши оценки и посещаемость" }),
   ])
   if (allowed) wrap.append(renderEditorGradesHome(ctx))
   if (hasOwn) {
-    if (allowed) wrap.append(ownHeading())
+    if (allowed || otherGroup) wrap.append(ownHeading())
     wrap.append(renderStudentDiary(ctx))
     // Deputies can be signed in as students; ask the server for this group's actual capability.
     if (!allowed && session.token && ctx.state.groupId) {
       const groupId = ctx.state.groupId
       resolveJournalEditor(session, groupId).then(canEdit => {
         if (!canEdit || !wrap.isConnected || ctx.state.groupId !== groupId || getSession()?.token !== session.token) return
-        if (!wrap.querySelector('.journal-editor')) wrap.prepend(renderEditorGradesHome(ctx), ownHeading())
+        if (!wrap.querySelector('.journal-editor')) {
+          const diary = wrap.querySelector('.diary')
+          const heading = wrap.querySelector('.journal-personal-head') || ownHeading()
+          if (!heading.isConnected) diary.before(heading)
+          heading.before(renderEditorGradesHome(ctx))
+        }
       }).catch(() => {})
     }
     return wrap
@@ -170,16 +194,46 @@ export function renderGradesTab(ctx) {
 function renderEditorGradesHome(ctx) {
   const group = ctx.getGroup(ctx.state.groupId)
   if (!group) return el('div', { className: 'card' }, [el('h3', { text: "Журнал группы" }), el('p', { className: 'muted', text: "Сначала выберите группу." })])
-  const date = ctx.dateForWeekday(ctx.state.day)
-  const lessons = ctx.lessonsOn ? ctx.lessonsOn(group.id, date) : ctx.getLessons(group.id).filter(l => Number(l.day) === Number(ctx.state.day))
-  const hasSat = ctx.getLessons(group.id, 6).length > 0 || !!ctx.lessonsOn?.(group.id, ctx.dateForWeekday(6)).length
-  const hasSun = !!ctx.lessonsOn?.(group.id, ctx.dateForWeekday(7)).length
-  const days = [1,2,3,4,5, ...(hasSat ? [6] : []), ...(hasSun ? [7] : [])]
+  const saturday = ctx.dateForWeekday(6), sunday = ctx.dateForWeekday(7)
+  const due = new Set(getHomework(group.id).filter(h => h.subject !== FORMATION_SKIP_SUBJECT).map(h => h.dueDate))
+  const hasSat = due.has(saturday) || (ctx.lessonsOn ? !!ctx.lessonsOn(group.id, saturday).length : ctx.getLessons(group.id, 6).length > 0)
+  const hasSun = due.has(sunday) || !!ctx.lessonsOn?.(group.id, sunday).length
+  const days = stableWeekDays({ hasSaturday: hasSat, hasSunday: hasSun })
+  const selectedDay = visibleWeekDay(days, ctx.state.day)
+  const date = ctx.dateForWeekday(selectedDay)
+  const lessons = ctx.lessonsOn ? ctx.lessonsOn(group.id, date) : ctx.getLessons(group.id).filter(l => Number(l.day) === selectedDay)
   const label = ctx.formatDateRu(ctx.dateForWeekday(1)).slice(0,5) + ' – ' + ctx.formatDateRu(ctx.dateForWeekday(days.at(-1))).slice(0,5)
   const today = ctx.todayISO?.()
+  function changeDate(day, week = ctx.state.weekOffset) {
+    const before = ctx.dateForWeekday(visibleWeekDay(days, ctx.state.day))
+    const previousWeek = ctx.state.weekOffset
+    ctx.selectJournalDate(day, week)
+    const fresh = renderEditorGradesHome(ctx)
+    const nextDay = Number(fresh.querySelector('.journal-day-chip.active')?.dataset.day) || ctx.state.day
+    const after = ctx.dateForWeekday(nextDay)
+    if (before === after && previousWeek === ctx.state.weekOffset) return
+    const previous = box.querySelector('.journal-day-content:not(.day-outgoing)')
+    const next = fresh.querySelector('.journal-day-content')
+    const oldDays = Array.from(dayChips.children).map(chip => chip.dataset.day).join(',')
+    const newDays = Array.from(fresh.querySelectorAll('.journal-day-chip')).map(chip => chip.dataset.day).join(',')
+    if (previousWeek !== ctx.state.weekOffset || oldDays !== newDays) {
+      // Состав может расширяться при появлении занятия или смене недели.
+      fresh.replaceChild(previous, next)
+      box.replaceWith(fresh)
+    } else {
+      for (const chip of dayChips.children) {
+        const active = Number(chip.dataset.day) === nextDay
+        chip.classList.toggle('active', active)
+        chip.setAttribute('aria-pressed', String(active))
+      }
+    }
+    if (motionOk()) next.classList.add('day-swap', after > before ? 'day-swap-left' : 'day-swap-right')
+    replaceDayPanel(previous, next)
+  }
+
   const dayChips = el('div', { className: 'journal-days journal-date-strip', style: 'grid-template-columns:repeat('+days.length+',minmax(0,1fr))' }, days.map(d => {
-    const iso = ctx.dateForWeekday(d), selected = Number(ctx.state.day) === d
-    return el('button', { type:'button', className:'journal-day-chip'+(selected?' active':''), 'aria-pressed':String(selected), 'aria-current':iso===today?'date':null, 'aria-label':ctx.formatDateRu(iso), dataset:{day:String(d)}, onClick:()=>ctx.setDay(d) }, [
+    const iso = ctx.dateForWeekday(d), selected = selectedDay === d
+    return el('button', { type:'button', className:'journal-day-chip'+(selected?' active':''), 'aria-pressed':String(selected), 'aria-current':iso===today?'date':null, 'aria-label':ctx.formatDateRu(iso), dataset:{day:String(d)}, onClick:()=>changeDate(d) }, [
       el('span',{text:DAY_SHORT[d]}), el('strong',{text:String(Number(iso.slice(-2)))})
     ])
   }))
@@ -187,18 +241,18 @@ function renderEditorGradesHome(ctx) {
     el('div',{className:'journal-editor-title'},[
       el('span',{className:'journal-editor-icon'},[icon('book',22)]),
       el('div',{className:'journal-editor-titlecopy'},[el('h3',{text:"Журнал группы"}),el('span',{className:'muted',text:group.name})]),
-      el('button',{type:'button',className:'journal-today',onClick:()=>ctx.goJournalToday?.()},[icon('today',16),"Сегодня"]),
+      el('button',{type:'button',className:'journal-today',onClick:()=>changeDate(ctx.weekdayFromISO(ctx.todayISO()) || 1, 0)},[icon('today',16),"Сегодня"]),
     ]),
     el('div',{className:'journal-week-controls'},[
-      el('button',{type:'button',className:'journal-week-arrow', 'aria-label':"Предыдущая неделя",disabled:ctx.state.weekOffset<=-(ctx.weekMax||26),onClick:()=>ctx.shiftJournalWeek?.(-1)},[icon('prev',19)]),
+      el('button',{type:'button',className:'journal-week-arrow', 'aria-label':"Предыдущая неделя",disabled:ctx.state.weekOffset<=-(ctx.weekMax||26),onClick:()=>changeDate(ctx.state.day, ctx.state.weekOffset - 1)},[icon('prev',19)]),
       el('strong',{text:label}),
-      el('button',{type:'button',className:'journal-week-arrow', 'aria-label':"Следующая неделя",disabled:ctx.state.weekOffset>=(ctx.weekMax||26),onClick:()=>ctx.shiftJournalWeek?.(1)},[icon('next',19)]),
+      el('button',{type:'button',className:'journal-week-arrow', 'aria-label':"Следующая неделя",disabled:ctx.state.weekOffset>=(ctx.weekMax||26),onClick:()=>changeDate(ctx.state.day, ctx.state.weekOffset + 1)},[icon('next',19)]),
     ]), dayChips,
   ])
   const count = lessons.length
   const countLabel = count+' '+(count%100>=11&&count%100<=14?"пар":count%10===1?"пара":count%10>=2&&count%10<=4?"пары":"пар")
   const list = el('div',{className:'journal-lesson-list'})
-  const box = el('div',{className:'journal-editor'},[header,el('div',{className:'journal-editor-list-head'},[el('div',{},[el('h3',{text:"Занятия"}),el('p',{className:'muted',text:ctx.formatDateRu(date)})]),el('span',{className:'journal-count',text:countLabel})])])
+  const content = el('div', { className: 'journal-day-content' }, [el('div',{className:'journal-editor-list-head'},[el('div',{},[el('h3',{text:"Занятия"}),el('p',{className:'muted',text:ctx.formatDateRu(date)})]),el('span',{className:'journal-count',text:countLabel})])])
   if (!count) {
     list.append(el('div',{className:'card journal-editor-empty'},[icon('book',27),el('strong',{text:"Нет занятий"}),el('p',{className:'muted',text:"Выберите другой день или неделю."})]))
   } else {
@@ -216,7 +270,8 @@ function renderEditorGradesHome(ctx) {
         ]))
     })
   }
-  box.append(list)
+  content.append(list)
+  const box = el('div', { className: 'journal-editor' }, [header, content])
   return box
 }
 function renderOwnCodeForm(ctx) {
@@ -247,47 +302,108 @@ function renderStudentDiary(ctx) {
   const wrap = el('div', { className: 'diary' })
   const summary = el('div', { className: 'card diary-summary', text: 'Загружаем оценки…' })
   const body = el('div', { className: 'diary-body' })
-  let final = ctx.state.gradesMode === 'final'
-  let stats
+  const tabs = [['current', 'Оценки'], ['session', 'Сессия'], ['final', 'Прогноз']]
+  let mode = tabs.some(([id]) => id === ctx.state.gradesMode) ? ctx.state.gradesMode : 'current'
+  const ownGroupId = getSession()?.groupId
+  const ownToken = getSession()?.token
+  let records = []
+  let loaded = false
+  const filter = el('select', { className: 'diary-period', 'aria-label': 'Период обучения', onChange: () => {
+    ctx.state.diaryPeriod = filter.value
+    paint()
+  } }, [el('option', { value: '', text: 'Все периоды' })])
   const switcher = el('div', { className: 'diary-switch' })
-  const modes = ['Текущие оценки', 'Итоговые'].map((text, index) => el('button', {
-    type: 'button',
-    text,
-    'aria-pressed': String(final === Boolean(index)),
-    onClick: () => {
-      if (final === Boolean(index)) return
-      final = Boolean(index)
-      ctx.state.gradesMode = final ? 'final' : 'current'
-      modes.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)))
-      if (stats) paint()
-    },
-  }))
-  switcher.append(...modes)
-  wrap.append(summary, switcher, body)
+  for (const [id, text] of tabs) {
+    switcher.append(el('button', {
+      type: 'button', text, 'aria-pressed': String(mode === id),
+      onClick: () => {
+        if (mode === id) return
+        ctx.state.gradesMode = mode = id
+        Array.from(switcher.children).forEach((button, i) => button.setAttribute('aria-pressed', String(tabs[i][0] === id)))
+        if (loaded) {
+          paint()
+          if (motionOk() && body.animate && body.getAnimations) {
+            body.getAnimations().forEach(animation => animation.cancel())
+            body.animate([{ opacity: .65, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }],
+              { duration: 190, easing: 'ease-out' })
+          }
+        }
+      },
+    }))
+  }
+  const periodInfo = el('p', { className: 'muted diary-period-info' })
+  wrap.append(switcher, periodInfo, filter, summary, body)
 
   function paint() {
-    summary.replaceChildren(marksSummary(stats, final))
-    if (final) paintFinal(body, stats.subjects)
+    const period = records.filter(row => !filter.value || termOf(row.date) === filter.value)
+    const rows = mode === 'session' ? period.filter(row => row.sessionKind) : period
+    const stats = summarizeMarks(rows)
+    stats.subjects.sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+    summary.hidden = !rows.length
+    if (!rows.length) {
+      body.replaceChildren(el('div', { className: 'card diary-empty' }, [
+        el('h3', { text: mode === 'session' ? 'В сессии пока нет записей' : 'В выбранном периоде пока нет записей' }),
+        el('p', { className: 'muted', text: mode === 'session' ? 'Здесь появятся отметки сессионных занятий.' : 'Выбери другой период обучения или дождись новых отметок.' }),
+      ]))
+      return
+    }
+    summary.replaceChildren(marksSummary(stats, mode === 'final'))
+    if (mode === 'session') paintSession(ctx, body, rows)
+    else if (mode === 'final') paintFinal(body, stats.subjects)
     else paintDiary(ctx, body, stats.subjects)
   }
 
   // Повторные переключения работают и без сети. Свежие данные приходят
   // при обновлении панели, как и для остальных разделов «Учёбы».
   listMyMarks().then(rows => {
-    if (!rows.length) {
-      wrap.replaceChildren(el('div', { className: 'card diary-empty' }, [
-        el('h3', { text: 'Оценок пока нет' }),
-        el('p', { className: 'muted', text: 'Здесь появятся оценки и отметки о посещении по каждому предмету.' }),
-      ]))
-      return
+    if (!wrap.isConnected || getSession()?.groupId !== ownGroupId || getSession()?.token !== ownToken) return
+    const group = ownGroupId
+    const exams = group ? sessionLessonsForGroup(group) : []
+    records = rows.map(row => {
+      if ('sessionKind' in row) return row
+      const slot = exams.find(l => l.date === row.date && l.start.slice(0, 5) === row.start?.slice(0, 5)
+        && l.subject?.trim().toLowerCase() === row.subject?.trim().toLowerCase())
+      return { ...row, sessionKind: slot ? slot.kind || 'Сессия' : '' }
+    })
+    const plan = academicPeriods(ctx.getGroup(group), getSemesterLabel(), ctx.todayISO(), records.map(row => row.date))
+    periodInfo.textContent = plan.known
+      ? (plan.current ? 'Сейчас ' + plan.current + ' из ' + plan.count + ' семестров' : 'Всего семестров: ' + plan.count)
+      : 'Курс и срок обучения группы требуют уточнения'
+    for (const term of plan.entries) {
+      const option = el('option', { value: term.key, text: term.label })
+      option.disabled = term.disabled
+      filter.append(option)
     }
-    stats = summarizeMarks(rows)
-    stats.subjects.sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+    const selected = plan.entries.find(term => term.key === ctx.state.diaryPeriod && !term.disabled)
+    filter.value = selected?.key || ''
+    ctx.state.diaryPeriod = filter.value
+    loaded = true
     paint()
   }).catch(err => {
     wrap.replaceChildren(el('p', { className: 'muted', text: err.message || 'Не удалось загрузить оценки' }))
   })
   return wrap
+}
+
+function paintSession(ctx, body, rows) {
+  const list = el('div', { className: 'card subject-list' })
+  const grades = rows.filter(row => Number(row.grade) >= 2 && Number(row.grade) <= 5)
+  const subjects = new Set(grades.map(row => diarySubjectKey(row.subject)))
+  if (subjects.size >= 2 && grades.every(row => Number(row.grade) === 5)) {
+    body.replaceChildren(el('div', { className: 'diary-honor', text: 'Только пятёрки за сессию · ' + grades.length + ' ' + plural(grades.length) }), list)
+  } else body.replaceChildren(list)
+  for (const row of [...rows].sort((a,b) => (b.date + b.start).localeCompare(a.date + a.start))) {
+    const grade = Number(row.grade)
+    const label = grade >= 2 && grade <= 5 ? row.grade : attendanceShort(row.attendance) || '—'
+    list.append(el('div', { className: 'final-row' }, [
+      el('div', { className: 'subject-head-main' }, [
+        el('span', { className: 'subject-name', text: subjectLabel(row.subject) }),
+        el('span', { className: 'subject-meta', text: [row.sessionKind, ctx.formatDateRu(row.date), row.start].filter(Boolean).join(' · ') }),
+        row.comment ? el('span', { className: 'subject-mark-comment', text: row.comment }) : null,
+      ]),
+      el('strong', { className: 'final-badge ' + gradeChipClass(row.grade == null ? null : grade, row.attendance), text: label }),
+    ]))
+  }
 }
 
 function projectedGrade(avg) {
@@ -331,32 +447,52 @@ function paintFinal(body, subjects) {
   )
 }
 
-function subjectHistory(ctx, ordered, average) {
+function subjectHistory(ctx, ordered) {
   const grid = el('div', { className: 'subject-marks' })
   const kinds = {
     absent: 'Пропуск', sick: 'По болезни', duty: 'Наряд', event: 'Мероприятие',
     excused: 'Освобождение', present: 'Присутствие',
   }
-  for (const row of ordered) {
-    const att = String(row.attendance || '')
-    const hasGrade = row.grade != null && att === 'present'
-    const label = hasGrade ? String(row.grade) : attendanceShort(att) || '·'
-    const date = row.date ? ctx.formatDateRu(String(row.date).slice(0, 10)) : ''
-    const kind = hasGrade ? String(row.kind || '').trim() || 'Работа' : kinds[att] || 'Комментарий'
-    grid.append(el('div', { className: 'subject-mark-row' }, [
-      el('span', {
-        className: 'mark-badge ' + gradeChipClass(hasGrade ? Number(row.grade) : null, att),
-        text: label,
-      }),
+  const filter = el('button', { type: 'button', className: 'history-filter', 'aria-pressed': 'false',
+    text: 'Только оценки', onClick: () => {
+      const only = grid.classList.toggle('grades-only')
+      filter.setAttribute('aria-pressed', String(only))
+      filter.textContent = only ? 'Показать все записи' : 'Только оценки'
+    },
+  })
+  // Журнал хранит посещаемость отдельно от работ. Предмет уже выбран.
+  const lessons = new Map()
+  for (const row of [...ordered].reverse()) {
+    const key = row.date && row.start ? row.date + 'T' + row.start.slice(0, 5) : row
+    if (!lessons.has(key)) lessons.set(key, { slot: row, grades: [], notes: new Set() })
+    const lesson = lessons.get(key)
+    if (row.grade >= 2 && row.grade <= 5) lesson.grades.push(row)
+    else if (row.attendance) lesson.attendance = row.attendance
+    if (row.comment) lesson.notes.add(row.comment)
+  }
+  const slots = [...lessons.values()]
+  if (slots.some(l => l.grades.length) && slots.some(l => !l.grades.length)) grid.append(filter)
+  for (const { slot, attendance, grades, notes } of slots) {
+    const att = attendance || slot.attendance
+    const date = slot.date ? ctx.formatDateRu(slot.date.slice(0, 10)) : ''
+    const kind = grades.map(g => g.kind).filter(Boolean).join(' · ')
+    grid.append(el('div', { className: 'subject-mark-row' + (grades.length ? ' has-grade' : '') }, [
+      el('span', { className: 'lesson-badges' }, [
+        el('span', {
+          className: 'mark-badge ' + gradeChipClass(null, att),
+          text: attendanceShort(att) || '·', 'aria-label': kinds[att] || 'Нет отметки',
+        }),
+        ...grades.map(g => el('span', {
+          className: 'mark-badge ' + gradeChipClass(Number(g.grade)), text: String(g.grade),
+          title: g.kind || 'Оценка',
+        })),
+      ]),
       el('span', { className: 'subject-mark-main' }, [
-        el('span', { className: 'subject-mark-kind', text: kind }),
-        el('span', { className: 'subject-mark-meta', text: [date, row.start].filter(Boolean).join(' · ') }),
-        row.comment ? el('span', { className: 'subject-mark-comment', text: row.comment }) : null,
+        el('span', { className: 'subject-mark-kind', text: slot.sessionKind || kind || kinds[att] || 'Комментарий' }),
+        el('span', { className: 'subject-mark-meta', text: [date, slot.start].filter(Boolean).join(' · ') }),
+        ...[...notes].map(text => el('span', { className: 'subject-mark-comment', text })),
       ]),
     ]))
-  }
-  if (Number.isFinite(average)) {
-    grid.append(el('div', { className: 'subject-foot', text: 'Прогноз итоговой оценки · ' + projectedGrade(average) }))
   }
   return grid
 }
@@ -364,7 +500,7 @@ function subjectHistory(ctx, ordered, average) {
 function paintDiary(ctx, body, subjects) {
   const list = el('div', { className: 'card subject-list' })
   let active
-  for (const { name, entries, average, grades, missed } of subjects) {
+  for (const { name, key, entries, average, grades, missed } of subjects) {
     const ordered = [...entries].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))
     const recent = ordered.filter(r => Number(r.grade) >= 2 && Number(r.grade) <= 5).slice(-5)
     const meta = el('span', { className: 'subject-meta' })
@@ -400,11 +536,11 @@ function paintDiary(ctx, body, subjects) {
       }),
       icon('down', 17),
     ])
-    const isOpen = ctx.state.openSubject === name
-    const details = disclosure(head, isOpen, () => subjectHistory(ctx, ordered, average), open => {
+    const isOpen = ctx.state.openSubject === key
+    const details = disclosure(head, isOpen, () => subjectHistory(ctx, ordered), open => {
       if (open) active?.setOpen(false)
       active = open ? details : null
-      ctx.state.openSubject = open ? name : ''
+      ctx.state.openSubject = open ? key : ''
     })
     if (isOpen) active = details
     list.append(el('div', { className: 'subject-card' }, [head, details.body]))
@@ -624,11 +760,9 @@ function paintTools(ctx, spec, group, students, byStudent, prev, allMarks, tools
     }),
   )
   const stamp = reportStampLine([...byStudent.values()], students.length)
+  tools.append(links)
+  if (stamp) tools.append(el('p', { className: 'journal-report-stamp', text: stamp }))
   tools.append(
-    links,
-    stamp
-      ? el('p', { className: 'journal-report-stamp', text: stamp })
-      : null,
     el('p', {
       className: 'muted journal-hint',
       text: 'Сначала пусто. «+» — был, «н» — нет. Пока не отмечен, в «на лицо» не попадает.',
@@ -699,6 +833,40 @@ function renderRosterTools(ctx, spec, students, reload) {
   })
 }
 
+function mayManageStudent(student, groupId) {
+  const session = getSession()
+  if (session?.role === 'admin') return true
+  if (student.role === 'teacher') return false
+  return canManageRoles(groupId) || (session?.role === 'starosta' && (!student.role || student.role === 'student') &&
+    (session.allGroups || session.groupId === groupId))
+}
+
+function studentRoles(student, groupId, flash, reload) {
+  const session = getSession()
+  if (!canManageRoles(groupId) || (student.role === 'teacher' && session.role !== 'admin')) {
+    return el('p', { className: 'muted', text: 'Назначить зама можно в разделе «Профиль → Моя группа».' })
+  }
+  const row = el('div', { className: 'due-quick role-picker' })
+  for (const [id, label] of [['student','Студент'], ['starosta','Староста'], ['teacher','Преподаватель']]) {
+    if (id === 'teacher' && session.role !== 'admin') continue
+    const active = (student.role || 'student') === id
+    row.append(el('button', {
+      type: 'button', className: 'chip' + (active ? ' chip-active' : ''), text: label,
+      disabled: active,
+      onClick: async () => {
+        try {
+          await setStudentRole(student.id, id, groupId)
+          flash(personSurname(student) + ' · ' + label)
+          await reload()
+        } catch (error) {
+          flash(error.message, true)
+        }
+      },
+    }))
+  }
+  return row
+}
+
 function renderCodesScreen(ctx, spec, students, reload) {
   const box = el('div', { className: 'journal-codes-screen' })
   box.append(
@@ -742,7 +910,9 @@ function renderCodesScreen(ctx, spec, students, reload) {
         }),
       ]),
     )
-    if (open) {
+    if (open && !mayManageStudent(student, spec.groupId)) {
+      row.append(el('p', { className: 'muted', text: 'Код и роль меняет куратор или администратор.' }))
+    } else if (open) {
       const input = el('input', {
         maxlength: '64',
         placeholder: 'Код, от 8 символов',
@@ -778,36 +948,7 @@ function renderCodesScreen(ctx, spec, students, reload) {
         }
       })
 
-      // Роль: повышение даёт права журнала на его же код, раздавать ничего не нужно.
-      const current = String(student.role || 'student')
-      const roleRow = el('div', { className: 'due-quick role-picker' })
-      for (const [id, label] of [
-        ['student', 'Студент'],
-        ['starosta', 'Староста'],
-        ['teacher', 'Препод'],
-      ]) {
-        roleRow.append(
-          el('button', {
-            type: 'button',
-            className: `chip${current === id ? ' chip-active' : ''}`,
-            text: label,
-            onClick: async () => {
-              if (current === id) return
-              try {
-                await setStudentRole(student.id, id)
-                ctx.flash(
-                  id === 'student'
-                    ? `${personSurname(student)} снова студент`
-                    : `${personSurname(student)} — ${label.toLowerCase()}, код уже работает`,
-                )
-                reload()
-              } catch (err) {
-                ctx.flash(err.message, true)
-              }
-            },
-          }),
-        )
-      }
+      const roleRow = studentRoles(student, spec.groupId, ctx.flash, reload)
       row.append(form, roleRow)
     }
     box.append(row)
@@ -949,6 +1090,14 @@ export function renderStudentsScreen(opts = {}) {
         }),
       )
     }
+    if (!canManageRoles(groupId) && opts.onOpenStaff) {
+      list.append(el('button', {
+        type: 'button', className: 'btn secondary manage-deputy', text: 'Назначить зама · Моя группа',
+        onClick: () => {
+          opts.onOpenStaff()
+        },
+      }))
+    }
     const rows = matches()
     if (!rows.length) {
       list.append(
@@ -992,7 +1141,9 @@ export function renderStudentsScreen(opts = {}) {
         ),
       )
 
-      if (open) {
+      if (open && !mayManageStudent(student, groupId)) {
+        row.append(el('p', { className: 'muted', text: 'Код и роль меняет куратор или администратор.' }))
+      } else if (open) {
         const input = el('input', {
           maxlength: '64',
           placeholder: 'Код, от 8 символов',
@@ -1033,31 +1184,7 @@ export function renderStudentsScreen(opts = {}) {
           }
         })
 
-        const roleRow = el('div', { className: 'due-quick role-picker' })
-        for (const [id, label] of [
-          ['student', 'Студент'],
-          ['starosta', 'Староста'],
-          ['teacher', 'Препод'],
-        ]) {
-          roleRow.append(
-            el('button', {
-              type: 'button',
-              className: `chip${role === id ? ' chip-active' : ''}`,
-              text: label,
-              onClick: async (e) => {
-                e.currentTarget.blur()
-                if (role === id) return
-                try {
-                  await setStudentRole(student.id, id)
-                  flash(`${personSurname(student)} — ${label.toLowerCase()}`)
-                  await load()
-                } catch (err) {
-                  flash(err.message, true)
-                }
-              },
-            }),
-          )
-        }
+        const roleRow = studentRoles(student, groupId, flash, load)
 
         // Убрать из группы. Мягкое удаление: оценки и отметки остаются,
         // вернуть можно отсюда же — из «Убранных».
@@ -1272,7 +1399,7 @@ export function renderStudentsScreen(opts = {}) {
     })
     codesBox.append(gForm)
   }
-  void paintGroupCodes()
+  if (canManageRoles(groupId)) void paintGroupCodes()
 
   paintHead()
   box.append(head, list)

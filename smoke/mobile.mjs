@@ -23,6 +23,7 @@ w.matchMedia = (q) => ({
 })
 w.scrollTo = w.Element.prototype.scrollTo = w.Element.prototype.scrollIntoView = () => {}
 w.localStorage.setItem('rasp_selected_group_v3', groupId)
+w.localStorage.setItem('rasp_theme_v1', 'dark')
 w.localStorage.setItem('rasp_schedule_view_v1', 'session')
 w.localStorage.setItem('rasp_schedule_view_picked_v1', '1')
 w.localStorage.setItem('rasp_db_v4', JSON.stringify(snap))
@@ -43,7 +44,9 @@ try {
   await pause()
   assert.equal(w.document.querySelector('#boot-splash'), null)
   assert.equal(w.document.documentElement.dataset.theme, 'dark')
-  assert.match(get('.agenda-card').textContent, /Завтра.*Экзамен/)
+  assert.equal(get('.mobile-agenda h2').textContent, 'Ближайшая пара')
+  assert.match(get('.mobile-agenda .screen-head span').textContent, /24 декабря/)
+  assert.equal(get('.agenda-tag').textContent, '24 декабря · Экзамен')
   assert.equal(get('.sess-past-toggle').getAttribute('aria-expanded'), 'false')
   assert.match(get('.sess-row.is-upcoming').textContent, /24/)
   await tap('.agenda-card')

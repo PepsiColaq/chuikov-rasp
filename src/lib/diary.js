@@ -9,11 +9,16 @@ export function scoreText(value) {
 
 // Текущий балл и сводка в профиле учитывают каждую оценку.
 // В прогнозе у каждого предмета с оценками одинаковый вес.
+export function diarySubjectKey(value) {
+  return (String(value || '').normalize('NFC').trim().replace(/\s+/gu, ' ') || 'Предмет').toLocaleLowerCase('ru')
+}
+
 export function summarizeMarks(rows) {
   const grouped = new Map()
   for (const row of rows) {
-    const key = String(row.subject || '').trim() || 'Предмет'
-    if (!grouped.has(key)) grouped.set(key, { name: key, entries: [], grades: [], missed: 0 })
+    const name = String(row.subject || '').normalize('NFC').trim().replace(/\s+/gu, ' ') || 'Предмет'
+    const key = diarySubjectKey(name)
+    if (!grouped.has(key)) grouped.set(key, { name, key, entries: [], grades: [], missed: 0 })
     const subject = grouped.get(key)
     subject.entries.push(row)
     if (row.attendance === 'absent' || row.attendance === 'sick') subject.missed++

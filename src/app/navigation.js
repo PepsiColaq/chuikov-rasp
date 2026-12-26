@@ -15,6 +15,7 @@ import { UI_FEEL, flash, hapticTap, motionOk } from '../lib/ui-feedback.js'
 import { shortPersonName } from '../lib/time.js'
 import { getGroup, getSemesterLabel, getSession, isSiteEnabled, logout, refreshNews } from '../lib/store.js'
 import { isHwLightboxOpen } from '../features/lightbox.js'
+import { studyGroupTarget } from '../lib/journal.js'
 import { el } from '../lib/security.js'
 import { hub } from './hub.js'
 import { programsLoaded } from './programs-cache.js'
@@ -39,7 +40,7 @@ export function tabLeadText(tab, group) {
           : state.moreScreen === 'compare'
             ? 'Сравнение с другой группой'
             : 'Профиль и настройки'
-  if (tab === 'teachers') return 'Справочник: преподаватель или аудитория'
+  if (tab === 'teachers') return 'Поиск: преподаватель или аудитория'
   if (tab === 'hw') return 'Домашнее задание'
   if (tab === 'overrides') return 'Замены'
   return ''
@@ -94,6 +95,14 @@ function playNavEntrance(id, direction) {
   inner.addEventListener('animationend', done)
   timer = window.setTimeout(done, 390)
   stopNavEntrance = done
+}
+
+function returnToStudyGroup() {
+  const target = studyGroupTarget(getSession(), state.groupId)
+  if (!target || target === state.groupId || !getGroup(target)) return false
+  selectGroup(target, { tab: 'grades', cascade: false })
+  flash('Учёба · ' + getGroup(target).name)
+  return true
 }
 
 export function switchTab(id, { animate = false, fromDrag = false, fromNav = false } = {}) {
@@ -196,7 +205,7 @@ export function switchTab(id, { animate = false, fromDrag = false, fromNav = fal
  * без перерисовки покажется устаревший вариант (например, режим «препод»
  * вместо только что выбранного режима «аудитория»).
  */
-export function gotoTab(tabId, { animate = true } = {}) {
+export function gotoTab(tabId, { animate = true, ownStudy = false } = {}) {
   // Старые id остались в коде переходов: ДЗ теперь внутри «Учёбы», замены — в профиле
   if (tabId === 'hw') {
     state.studyMode = 'hw'
@@ -206,6 +215,7 @@ export function gotoTab(tabId, { animate = true } = {}) {
     tabId = 'more'
   }
   if (!tabId || !TAB_ORDER.includes(tabId)) return
+  if (tabId === 'grades' && ownStudy && returnToStudyGroup()) return
   const force = tabId === 'more'
   if (state.tab === tabId) {
     if (!refreshTabPanes([tabId], { force })) render({ force: true })
@@ -392,7 +402,7 @@ export function renderTop(group) {
   ])
 }
 
-export function selectGroup(id) {
+export function selectGroup(id, { tab = 'schedule', cascade = true } = {}) {
   state.groupId = id
   state.prevGroupId = ''
   state.showPastExams = false
@@ -403,8 +413,10 @@ export function selectGroup(id) {
   // Программы старосты привязаны к группе — при смене группы перечитываем.
   programsLoaded.clear()
   localStorage.setItem(SELECTED_GROUP_KEY, id)
-  state.tab = 'schedule'
-  state.cascade = true
+  state.journal = null
+  state.moreScreen = ''
+  state.tab = tab
+  state.cascade = cascade
   render({ force: true })
   refreshNews(id)
     .then(() => {

@@ -1,4 +1,4 @@
-// Вкладка «Справочник»: поиск преподавателя или свободной аудитории
+// Вкладка «Поиск»: поиск преподавателя или свободной аудитории
 // по дате и паре.
 //
 // Два режима в одном экране: по преподавателю и по аудитории. Результаты
@@ -16,6 +16,82 @@ import { hub } from '../app/hub.js'
 const gotoTab = (...args) => hub.gotoTab(...args)
 const render = (...args) => hub.render(...args)
 
+// Store only explicitly chosen results, not every partial keystroke.
+const RECENT_KEY = 'rasp_directory_recent_v1'
+function readRecent(kind) {
+  try {
+    const data = JSON.parse(localStorage.getItem(RECENT_KEY) || '{}')
+    return Array.isArray(data?.[kind])
+      ? data[kind].filter(x => typeof x === 'string' && x.trim() && x.length <= 120).slice(0, 5)
+      : []
+  } catch { return [] }
+}
+function writeRecent(kind, values) {
+  try {
+    const data = JSON.parse(localStorage.getItem(RECENT_KEY) || '{}') || {}
+    localStorage.setItem(RECENT_KEY, JSON.stringify({ ...data, [kind]: values }))
+  } catch { /* History is optional when storage is disabled. */ }
+}
+function rememberSearch(kind, value) {
+  const name = String(value || '').trim()
+  if (!name || name.length > 120) return
+  const key = normalizeSuggestKey(name)
+  writeRecent(kind, [name, ...readRecent(kind).filter(x => normalizeSuggestKey(x) !== key)].slice(0, 5))
+}
+function commitSearch(kind, input) {
+  const options = kind === 'room' ? suggestRooms(input.value, 10) : suggestTeachers(input.value, 10)
+  const exact = options.find(x => normalizeSuggestKey(x) === normalizeSuggestKey(input.value))
+  const selected = exact || (options.length === 1 ? options[0] : '')
+  if (selected) {
+    input.value = selected
+    rememberSearch(kind, selected)
+  }
+}
+function recentSearchNodes(kind, input, paintResults) {
+  const history = readRecent(kind)
+  if (!history.length || input.value.trim()) return []
+  return [
+    el('div', { className: 'teacher-slot-top' }, [
+      el('strong', { text: 'Недавние запросы' }),
+      el('button', { type: 'button', className: 'chip', text: 'Очистить', onClick: () => {
+        writeRecent(kind, [])
+        paintResults()
+      } }),
+    ]),
+    el('div', { className: 'teacher-suggest' }, history.map(name => el('button', {
+      type: 'button', className: 'chip', text: name, onClick: () => {
+        input.value = name
+        rememberSearch(kind, name)
+        paintResults()
+      },
+    }))),
+  ]
+}
+
+// The current / upcoming slot is inferred only from the selected date and
+// published timetable; cancelled lessons cannot be shown as happening now.
+function chronologicalWithCurrent(slots, dateStr) {
+  const rows = slots.map(slot => ({ slot, status: '' }))
+  if (dateStr !== todayISO()) return rows
+  const now = nowMinutesOfDay()
+  let current = false
+  let next = null
+  let nextStart = Infinity
+  for (const row of rows) {
+    const a = hhmmToMinutes(row.slot.start), b = hhmmToMinutes(row.slot.end)
+    if (row.slot.cancelled || a == null || b == null || b <= a) continue
+    if (a <= now && now < b) {
+      row.status = 'Сейчас по расписанию'
+      current = true
+    } else if (a > now && a < nextStart) {
+      next = row
+      nextStart = a
+    }
+  }
+  if (!current && next) next.status = 'Ближайшая пара'
+  return [...rows.filter(row => row.status), ...rows.filter(row => !row.status)]
+}
+
 /** Кликабельный номер аудитории: открывает вкладку «Преп.» в режиме аудитории. */
 export function roomLink(room, date = todayISO()) {
   const value = String(room || '').trim()
@@ -30,6 +106,7 @@ export function roomLink(room, date = todayISO()) {
       e.preventDefault()
       state.teacherMode = 'room'
       state.roomQuery = value
+      rememberSearch('room', value)
       state.roomDate = date
       gotoTab('teachers', { animate: true })
       const pane = document.querySelector('.tab-pane[data-tab="teachers"]')
@@ -38,8 +115,9 @@ export function roomLink(room, date = todayISO()) {
   })
 }
 
-export function renderTeacherSlotCard(s) {
+export function renderTeacherSlotCard(s, status = '') {
   const meta = []
+  if (status) meta.push(el('span', { className: 'badge', text: status }))
   if (s.cancelled) meta.push(el('span', { className: 'badge warn', text: 'пары не будет' }))
   else if (s.overrideType === 'room_only') meta.push(el('span', { className: 'badge warn', text: 'другой кабинет' }))
   else if (s.subjectChanged) meta.push(el('span', { className: 'badge warn', text: 'замена предмета' }))
@@ -154,6 +232,7 @@ export function renderRoomSearch() {
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault()
+      commitSearch('room', input)
       paintResults()
     }
   })
@@ -180,6 +259,7 @@ export function buildRoomResultsNodes(input, dateInput, paintResults) {
   const nodes = []
 
   if (q.length < 1) {
+    nodes.push(...recentSearchNodes('room', input, paintResults))
     nodes.push(
       el('p', {
         className: 'muted',
@@ -200,6 +280,7 @@ export function buildRoomResultsNodes(input, dateInput, paintResults) {
               text: room,
               onClick: () => {
                 state.roomQuery = room
+                rememberSearch('room', room)
                 input.value = room
                 paintResults()
               },
@@ -224,6 +305,7 @@ export function buildRoomResultsNodes(input, dateInput, paintResults) {
             text: room,
             onClick: () => {
               state.roomQuery = room
+              rememberSearch('room', room)
               input.value = room
               paintResults()
             },
@@ -265,13 +347,14 @@ export function buildRoomResultsNodes(input, dateInput, paintResults) {
   }
   for (const [room, list] of byRoom) {
     nodes.push(el('h3', { style: 'margin:14px 0 6px;font-size:15px', text: `Аудитория ${room}` }))
-    for (const s of list) nodes.push(renderRoomSlotCard(s))
+    for (const { slot, status } of chronologicalWithCurrent(list, dateStr)) nodes.push(renderRoomSlotCard(slot, status))
   }
   return nodes
 }
 
-export function renderRoomSlotCard(s) {
+export function renderRoomSlotCard(s, status = '') {
   const meta = []
+  if (status) meta.push(el('span', { className: 'badge', text: status }))
   if (s.cancelled) meta.push(el('span', { className: 'badge warn', text: 'пары не будет' }))
   else if (s.overrideType === 'room_only') meta.push(el('span', { className: 'badge warn', text: 'кабинет заменён' }))
   else if (s.subjectChanged) meta.push(el('span', { className: 'badge warn', text: 'замена предмета' }))
@@ -329,6 +412,7 @@ export function renderTeacherSearch() {
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault()
+      commitSearch('teacher', input)
       paintResults()
     }
   })
@@ -355,6 +439,7 @@ export function buildTeacherResultsNodes(input, dateInput, paintResults) {
   const nodes = []
 
   if (q.length < 2) {
+    nodes.push(...recentSearchNodes('teacher', input, paintResults))
     nodes.push(
       el('p', {
         className: 'muted',
@@ -377,6 +462,7 @@ export function buildTeacherResultsNodes(input, dateInput, paintResults) {
             text: name,
             onClick: () => {
               state.teacherQuery = name
+              rememberSearch('teacher', name)
               input.value = name
               paintResults()
             },
@@ -401,7 +487,7 @@ export function buildTeacherResultsNodes(input, dateInput, paintResults) {
         }`,
       }),
     )
-    for (const s of slots) nodes.push(renderTeacherSlotCard(s))
+    for (const { slot, status } of chronologicalWithCurrent(slots, dateStr)) nodes.push(renderTeacherSlotCard(slot, status))
   } else {
     const nextDays = findTeacherUpcoming(q, dateStr, 14)
     nodes.push(

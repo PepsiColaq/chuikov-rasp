@@ -1,5 +1,5 @@
 import { supabase, supabaseConfigured, rpcErrorMessage } from './supabase.js'
-import { getSession } from './store.js'
+import { getSession, sessionCanWriteGroup } from './store.js'
 
 function parseJson(data) {
   let payload = data
@@ -36,15 +36,16 @@ export function hasPersonalDiary(session) {
 }
 export function canGradeGroup(session, groupId) {
   if (!session || !groupId) return false
-  if (session.role === 'admin') return true
-  if (session.role === 'starosta' && (session.allGroups || session.groupId === groupId)) return true
+  if (hasPersonalDiary(session) && session.groupId !== groupId) return false
+  if (sessionCanWriteGroup(session, groupId)) return true
   return !!session.token && journalCapabilityCache.get(journalCapabilityKey(session, groupId))?.allowed === true
 }
 
 // A deputy can have a student session. The server remains the source of truth.
 export async function resolveJournalEditor(session, groupId) {
   if (!session?.token || !groupId) return false
-  if (session.role === 'admin' || (session.role === 'starosta' && (session.allGroups || session.groupId === groupId))) return true
+  if (hasPersonalDiary(session) && session.groupId !== groupId) return false
+  if (sessionCanWriteGroup(session, groupId)) return true
   if (!supabaseConfigured || !supabase) return false
   const key = journalCapabilityKey(session, groupId)
   const cached = journalCapabilityCache.get(key)
@@ -52,14 +53,15 @@ export async function resolveJournalEditor(session, groupId) {
   if (cached && Date.now() - cached.at < 60000) return cached.allowed
   const pending = supabase.rpc('_group_capability', { p_token: session.token, p_group_id: groupId }).then(({ data, error }) => {
     if (error) throw error
-    const allowed = ['admin','starosta','deputy'].includes(String(data || ''))
-    journalCapabilityCache.set(key, { allowed, at: Date.now() })
+    const capability = String(data || '')
+    const allowed = ['admin','curator','starosta','deputy'].includes(capability)
+    journalCapabilityCache.set(key, { allowed, capability, at: Date.now() })
     return allowed
   }).catch(() => {
     journalCapabilityCache.delete(key)
     return false
   })
-  journalCapabilityCache.set(key, { allowed: cached?.allowed === true, at: Date.now(), pending })
+  journalCapabilityCache.set(key, { allowed: cached?.allowed === true, capability: cached?.capability, at: Date.now(), pending })
   return pending
 }
 
@@ -72,18 +74,62 @@ export async function listStudents(groupId) {
   return Array.isArray(rows) ? rows : []
 }
 
+// Просмотр расписания другой группы не меняет принадлежность аккаунта.
+export function canWriteHomeworkGroup(session, groupId) {
+  if (!session || !groupId || (hasPersonalDiary(session) && session.groupId !== groupId)) return false
+  if (sessionCanWriteGroup(session, groupId)) return true
+  const cached = journalCapabilityCache.get(journalCapabilityKey(session, groupId))
+  return cached?.allowed === true || cached?.capability === 'hw'
+}
+
+export async function resolveHomeworkEditor(session, groupId) {
+  if (canWriteHomeworkGroup(session, groupId)) return true
+  await resolveJournalEditor(session, groupId)
+  return canWriteHomeworkGroup(session, groupId)
+}
+
+// The selected timetable group may differ from the account's study group.
+export function studyGroupTarget(session, selected) {
+  if (!session) return selected
+  if (hasPersonalDiary(session) || ['student', 'starosta', 'deputy'].includes(session.role)) {
+    return session.groupId || selected
+  }
+  if (session.role === 'curator' && !canGradeGroup(session, selected)) {
+    return accountGroup(session, selected) || selected
+  }
+  return selected
+}
+
+export function accountGroup(session, selected) {
+  if (!session) return ''
+  if (hasPersonalDiary(session)) return session.groupId || ''
+  if (session.role === 'curator') {
+    if (selected && sessionCanWriteGroup(session, selected)) return selected
+    return session.curatorGroupIds?.[0] || session.groupId || ''
+  }
+  if (session.role === 'admin' || session.allGroups) return selected
+  return session.groupId || ''
+}
+
+export function canManageRoles(groupId, session = getSession()) {
+  return !!session && ['admin','curator'].includes(session.role) && sessionCanWriteGroup(session, groupId)
+}
+
 /**
  * Одногруппники текущего пользователя (только имя и роль).
  * Доступно любому вошедшему — в отличие от listStudents, которая требует прав редактора.
  */
 export async function groupmates(groupId) {
   const session = getSession()
+  const own = accountGroup(session, groupId)
+  if (!own) throw new Error('Войди ещё раз, чтобы определить свою группу.')
   const res = await rpc('rasp_groupmates', {
     p_token: session?.token,
     // У админа и у кода «все группы» в сессии group_id = null, поэтому
     // группу передаём явно — иначе сервер не знает, кого показывать.
-    p_group_id: groupId || null,
+    p_group_id: own,
   })
+  if ((res?.groupId || res?.groupid) !== own) throw new Error('Не удалось подтвердить группу аккаунта.')
   const me = res?.me || null
   return {
     groupId: res?.groupId || res?.groupid || '',
@@ -103,6 +149,7 @@ export async function groupmates(groupId) {
 /** Студент сохраняет свои контакты. Пустые строки допустимы — это «не хочу указывать». */
 export async function setMyContacts({ phone = '', email = '', telegram = '', visible = false } = {}) {
   const session = getSession()
+  if (!hasPersonalDiary(session) || !session.groupId) throw new Error('Войди по личному коду.')
   return rpc('rasp_set_my_contacts', {
     p_token: session?.token,
     p_phone: phone,
@@ -322,10 +369,12 @@ export async function listMyMarks() {
 /** { me, deputyLimit, deputies, hwEditors } — кто я и кого назначили. */
 export async function staffList(groupId) {
   const session = getSession()
+  if (!groupId || accountGroup(session, groupId) !== groupId) throw new Error('Открой свою группу.')
   const data = await rpc('rasp_staff_list', { p_token: session?.token, p_group_id: groupId })
   const payload = data || {}
   return {
     me: String(payload.me || 'student'),
+    students: Array.isArray(payload.students) ? payload.students : [],
     deputyLimit: Number(payload.deputyLimit || 4),
     deputies: Array.isArray(payload.deputies) ? payload.deputies : [],
     hwEditors: Array.isArray(payload.hwEditors) ? payload.hwEditors : [],
@@ -336,6 +385,8 @@ export async function staffList(groupId) {
 /** Включить/выключить роль. kind: 'deputy' | 'hw' | 'news'. */
 export async function staffSet(groupId, studentId, kind, on = true) {
   const session = getSession()
+  if (!groupId || groupId !== accountGroup(session, groupId)) throw new Error('Открой свою группу.')
+  if (kind === 'deputy' && on && String(session?.codeId) === String(studentId)) throw new Error('Выбери другого студента.')
   const data = await rpc('rasp_staff_set', {
     p_token: session?.token,
     p_group_id: groupId,
@@ -346,6 +397,7 @@ export async function staffSet(groupId, studentId, kind, on = true) {
   const payload = data || {}
   return {
     me: String(payload.me || 'student'),
+    students: Array.isArray(payload.students) ? payload.students : [],
     deputyLimit: Number(payload.deputyLimit || 4),
     deputies: Array.isArray(payload.deputies) ? payload.deputies : [],
     hwEditors: Array.isArray(payload.hwEditors) ? payload.hwEditors : [],
@@ -355,8 +407,9 @@ export async function staffSet(groupId, studentId, kind, on = true) {
 /* ── Роли и дополнительные админы ──────────────────────────────── */
 
 /** Поставить роль студенту: 'student' | 'starosta' | 'teacher'. */
-export async function setStudentRole(studentId, role) {
+export async function setStudentRole(studentId, role, groupId) {
   const session = getSession()
+  if (!canManageRoles(groupId, session)) throw new Error('Основные роли меняет куратор или администратор.')
   return rpc('rasp_set_student_role', {
     p_token: session?.token,
     p_student_id: studentId,

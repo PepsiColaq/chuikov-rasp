@@ -26,7 +26,7 @@ const bad = (m) => {
 const check = (cond, m) => (cond ? ok(m) : bad(m))
 
 /** Поднимает приложение с заданной сессией в localStorage. */
-function boot({ session = null, compareGroup = null, freezeAt = null } = {}) {
+function boot({ session = null, compareGroup = null, freezeAt = Date.parse("2026-11-17T11:35:00+03:00") } = {}) {
   const errors = []
   const dom = new JSDOM(html, {
     url: 'https://example.test/chuikov-rasp/',

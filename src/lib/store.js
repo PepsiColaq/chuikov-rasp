@@ -1725,13 +1725,15 @@ function pushAudit(entry) {
 /** Sentinel для кода с правами на все группы (админка → «Все группы»). */
 export const ALL_GROUPS_ID = '__all__'
 
-function sessionCanWriteGroup(session, groupId) {
+export function sessionCanWriteGroup(session, groupId) {
   if (!session) return false
   if (session.role === 'admin') return true
   // Куратор: свои группы, либо все, если группа не задана.
   if (session.role === 'curator') {
+    if (Array.isArray(session.curatorGroupIds)) return !!session.allGroups || session.curatorGroupIds.includes(groupId)
     return !!session.allGroups || !session.groupId || session.groupId === groupId
   }
+  if (session.role === 'starosta' && String(session.codeId || session.studentId || '').startsWith('st_')) return session.groupId === groupId
   if (session.role === 'starosta' && session.allGroups) return true
   return session.role === 'starosta' && session.groupId === groupId
 }
@@ -1743,6 +1745,12 @@ function requireWrite(session, groupId) {
   if (!session) throw new Error('Нужен вход старосты или админа')
   if (sessionCanWriteGroup(session, groupId)) return
   throw new Error('Нет прав на эту группу')
+}
+
+// Delegated homework editors use the authenticated server RPC; never grant offline writes.
+function requireHomeworkWrite(session, groupId) {
+  if (supabaseConfigured && supabase && session?.token && session.groupId === groupId && !networkLooksOffline()) return
+  requireWrite(session, groupId)
 }
 
 export function getSession() {
@@ -1914,16 +1922,12 @@ export async function validateRemoteSession() {
       }
       return null
     }
-    const allGroups =
-      payload.allGroups === true ||
-      payload.allgroups === true ||
-      payload.all_groups === true ||
-      payload.role === 'admin' ||
-      s.allGroups === true
+    const declaredScope = payload.allGroups ?? payload.allgroups ?? payload.all_groups
+    const allGroups = payload.role === 'admin' || (declaredScope == null ? s.allGroups === true : declaredScope === true)
     const next = {
       ...s,
       role: payload.role || s.role,
-      groupId: payload.groupId || payload.groupid || s.groupId,
+      groupId: Object.hasOwn(payload, 'groupId') ? payload.groupId : (payload.groupid ?? s.groupId),
       allGroups: !!allGroups,
       canFreeRooms: payloadCanFreeRooms(payload, payload.role || s.role, s.canFreeRooms),
       canCompareGroups: payloadCanCompareGroups(
@@ -1947,6 +1951,11 @@ export async function validateRemoteSession() {
           ? sanitizeText(payload.avatarUrl || payload.avatarurl || '', 500)
           : s.avatarUrl || '',
       expiresAt: Date.now() + SESSION_MS,
+    }
+    if (next.role === 'curator') {
+      const ids = payload.groupIds ?? payload.groupids ?? payload.group_ids
+      if (Array.isArray(ids)) next.curatorGroupIds = ids.filter(id => typeof id === 'string')
+      else next.allGroups = !!s.allGroups
     }
     if (next.role === 'student') {
       next.roleTitle = 'Студент'
@@ -2022,6 +2031,19 @@ export async function logout() {
   clearSessionStorage()
 }
 
+function checkLoginPayload(payload) {
+  if (payload?.needWho || payload?.needwho) {
+    const err = new Error(payload.error || 'Напиши фамилию — так поймём, чей это код.')
+    err.needWho = true
+    throw err
+  }
+  if (payload?.error) {
+    const err = new Error(String(payload.error))
+    err.noFallback = payload.noFallback === true
+    throw err
+  }
+}
+
 async function loginAsStudent(clean, who = '') {
   const { data, error } = await withTimeout(
     supabase.rpc('rasp_student_login', {
@@ -2042,14 +2064,10 @@ async function loginAsStudent(clean, who = '') {
     }
   }
   if (Array.isArray(payload)) payload = payload[0]
-  if (payload?.needWho || payload?.needwho) {
-    const err = new Error('Напиши фамилию — так поймём, чей это код.')
-    err.needWho = true
-    throw err
-  }
+  checkLoginPayload(payload)
   if (!payload?.token) throw new Error('Неверный код')
   const session = {
-    role: 'student',
+    role: payload.role === 'starosta' ? 'starosta' : 'student',
     groupId: payload.groupId || payload.groupid || null,
     studentId: payload.studentId || payload.studentid || payload.codeId || null,
     allGroups: false,
@@ -2057,7 +2075,7 @@ async function loginAsStudent(clean, who = '') {
     canCompareGroups: false,
     token: payload.token,
     label: sanitizeText(payload.label || '', 64),
-    roleTitle: 'Студент',
+    roleTitle: sanitizeText(payload.roleTitle || (payload.role === 'starosta' ? 'Староста' : 'Студент'), 32),
     codeId: payload.codeId || payload.codeid || payload.studentId || payload.studentid || null,
     avatarUrl: '',
     expiresAt: Date.now() + SESSION_MS,
@@ -2089,11 +2107,13 @@ async function loginAsCurator(clean) {
     }
   }
   if (Array.isArray(payload)) payload = payload[0]
+  checkLoginPayload(payload)
   if (!payload?.token) throw new Error('Неверный код')
   const session = {
     role: 'curator',
     groupId: payload.groupId || payload.groupid || null,
-    allGroups: !(payload.groupId || payload.groupid),
+    allGroups: payload.allGroups === true || (payload.allGroups == null && !(payload.groupId || payload.groupid)),
+    curatorGroupIds: Array.isArray(payload.groupIds) ? payload.groupIds.filter(id => typeof id === 'string') : undefined,
     canFreeRooms: false,
     canCompareGroups: payloadCanCompareGroups(payload, 'curator'),
     canCompareSession: true,
@@ -2166,6 +2186,7 @@ export async function loginWithCode(code, groupIdHint = null, who = '') {
         // PostgREST иногда отдаёт json как массив из одного элемента
         if (Array.isArray(payload)) payload = payload[0]
         if (!payload || typeof payload !== 'object') throw new Error('Пустой ответ входа')
+        checkLoginPayload(payload)
         const role = payload.role || payload.Role
         const groupId = payload.groupId || payload.groupid || payload.group_id || null
         const token = payload.token || payload.Token
@@ -2252,14 +2273,17 @@ export async function loginWithCode(code, groupIdHint = null, who = '') {
         return session
       } catch (e) {
         lastErr = e
+        if (e?.needWho) throw e
         if (looksLikeBanError(e)) {
           markLocalDeviceBanned({ reason: String(e.message || '') })
           throw e
         }
+        // A bad or throttled code is a server decision, not a transient network failure.
+        if (e?.noFallback || /неверный код|слишком много попыток|подождите/i.test(String(e?.message || ''))) break
         if (attempt < 3) await sleep(700 * attempt)
       }
     }
-    if (lastErr && /неверный код/i.test(String(lastErr.message || ''))) {
+    if (lastErr && !lastErr.noFallback && /неверный код/i.test(String(lastErr.message || ''))) {
       // Код куратора: отдельная таблица, живёт параллельно кодам старост.
       try {
         return await loginAsCurator(clean)
@@ -2391,7 +2415,7 @@ export async function uploadHomeworkFiles(groupId, files) {
   if (!supabaseConfigured || !supabase) throw new Error('Нет связи с хранилищем файлов — нужен интернет и настройка Storage')
   const session = getSession()
   if (!session?.token) throw new Error('Войди кодом старосты или админа, чтобы прикрепить файл')
-  requireWrite(session, groupId)
+  requireHomeworkWrite(session, groupId)
 
   const list = [...files].slice(0, 8)
   if (!list.length) return []
@@ -2716,7 +2740,7 @@ export async function clearProfileAvatar() {
 
 export async function addHomework(groupId, { subject, text, dueDate, lessonId, images = [], attachments = [] }) {
   const session = getSession()
-  requireWrite(session, groupId)
+  requireHomeworkWrite(session, groupId)
   const subj = sanitizeText(subject, LIMITS.subject)
   const body = sanitizeText(text, LIMITS.homework)
   const due = sanitizeText(dueDate, 32)
@@ -2774,7 +2798,7 @@ export async function addHomework(groupId, { subject, text, dueDate, lessonId, i
 
 export async function deleteHomework(groupId, hwId) {
   const session = getSession()
-  requireWrite(session, groupId)
+  requireHomeworkWrite(session, groupId)
   if (supabaseConfigured) {
     if (!session.token) throw new Error('Нет связи с общей базой — обнови страницу и войди снова')
     const { error } = await supabase.rpc('rasp_delete_homework', {

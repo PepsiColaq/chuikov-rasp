@@ -94,3 +94,6 @@ if (input === firstInput && input.value === '0903') {
   console.log(`\n❌ итог: поле ${input === firstInput ? 'то же' : 'пересоздано'}, текст «${input.value}»`)
   process.exit(1)
 }
+
+// Release application timers after verification.
+w.close()

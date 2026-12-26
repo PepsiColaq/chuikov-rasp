@@ -5,11 +5,10 @@
 ;(function () {
   window.raspSplashStart = performance.now()
   try {
-    var theme = localStorage.getItem('rasp_theme_v1')
-    if (!theme && window.matchMedia('(max-width: 1023px), (pointer: coarse)').matches) theme = 'dark'
-    if (theme === 'dark' || theme === 'light') {
-      document.documentElement.setAttribute('data-theme', theme)
-    }
+    var theme = localStorage.getItem('rasp_theme_v1') === 'dark' ? 'dark' : 'light'
+    document.documentElement.setAttribute('data-theme', theme)
+    var bar = document.querySelector('meta[name="theme-color"]')
+    if (bar) bar.content = theme === 'dark' ? '#0c111d' : '#f3f6fb'
   } catch (_) {
     /* ignore */
   }

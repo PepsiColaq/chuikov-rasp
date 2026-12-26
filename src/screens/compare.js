@@ -39,6 +39,7 @@ import {
 } from '../lib/store.js'
 import { dateForWeekday, formatDateRu, humanMins, nowMinutesOfDay, todayISO } from '../lib/time.js'
 import { hub } from '../app/hub.js'
+import { getLoadedFormationDay } from './schedule.js'
 
 // Эти функции живут в main.js — зовём их через мост, а не импортом (иначе цикл).
 const render = (...args) => hub.render(...args)
@@ -509,8 +510,7 @@ function renderPairCard(mine, other) {
         text: 'Сменить группу',
         onClick: () => {
           state.compareGroupId = ''
-          state.compareFormationChecked = ''
-          state.compareFormationCancelled = ''
+          compareFormationCache.clear()
           try {
             localStorage.removeItem(COMPARE_GROUP_KEY)
           } catch {
@@ -524,31 +524,40 @@ function renderPairCard(mine, other) {
   return el('div', { className: 'card cmp-head' }, kids)
 }
 
-/**
- * Отмену построения своей группы знаем локально, чужой — только с сервера
- * и только если человек вошёл. Один раз спрашиваем; если статус изменился,
- * перерисовываем — чтобы «вместе на построении» не осталось враньём.
- */
-function markOtherFormation(groupId, dateStr, formation) {
+// Cache each group/date independently, with a new cache on login change.
+// An unavailable status means "as scheduled", not a confirmed cancellation.
+const compareFormationCache = new Map()
+let compareFormationToken = ''
+function markComparedFormation(groupId, dateStr, formation) {
   if (!formation?.show) return
-  const session = getSession()
-  if (!session?.token) return
-  const key = `${groupId}|${dateStr}`
-  if (state.compareFormationChecked === key) {
-    if (state.compareFormationCancelled === key) formation.skipped = true
+  const token = getSession()?.token || ''
+  if (compareFormationToken !== token) {
+    compareFormationToken = token
+    compareFormationCache.clear()
+  }
+  if (!token) return
+  const local = getLoadedFormationDay(groupId, dateStr)
+  if (local) {
+    if (local.cancelled) formation.skipped = true
     return
   }
-  state.compareFormationChecked = key
+  const key = `${groupId}|${dateStr}`
+  const cached = compareFormationCache.get(key)
+  if (cached?.cancelled) formation.skipped = true
+  if (cached?.pending || (cached && Date.now() - cached.checkedAt < 30000)) return
+  const entry = { pending: true, cancelled: !!cached?.cancelled, checkedAt: 0 }
+  compareFormationCache.set(key, entry)
+  const isCurrent = () => compareFormationToken === token && (getSession()?.token || '') === token &&
+    compareFormationCache.get(key) === entry
   getFormationDay(groupId, dateStr)
     .then((day) => {
-      if (state.compareFormationChecked !== key) return
-      if (day?.cancelled) {
-        state.compareFormationCancelled = key
-        if (state.compareGroupId) render({ force: true })
-      }
+      if (!isCurrent()) return
+      const changed = entry.cancelled !== !!day?.cancelled
+      Object.assign(entry, { pending: false, cancelled: !!day?.cancelled, checkedAt: Date.now() })
+      if (changed && state.moreScreen === 'compare' && dateForWeekday(resolveCompareDay(), 0) === dateStr) render({ force: true })
     })
     .catch(() => {
-      if (state.compareFormationChecked === key) state.compareFormationChecked = ''
+      if (isCurrent()) Object.assign(entry, { pending: false, cancelled: false, checkedAt: Date.now() })
     })
 }
 
@@ -633,6 +642,10 @@ export function renderCompare() {
     const vOther = dayViews(other.id, ds)
     const fMine = planFormation(vMine, formationOpts(mine))
     const fOther = planFormation(vOther, formationOpts(other))
+    if (d === day) {
+      markComparedFormation(mine.id, ds, fMine)
+      markComparedFormation(other.id, ds, fOther)
+    }
     return {
       day: d,
       dateStr: ds,
@@ -653,10 +666,6 @@ export function renderCompare() {
   const viewsOther = current.vOther
   const formationMine = current.fMine
   const formationOther = current.fOther
-
-  // Своё построение: отмену знаем из state.formationDay (её грузит расписание).
-  if (formationMine.show && state.formationDay?.cancelled) formationMine.skipped = true
-  markOtherFormation(other.id, dateStr, formationOther)
 
   const result = compareDays({
     mine: { blocks: dayBlocks(viewsMine, formationMine) },

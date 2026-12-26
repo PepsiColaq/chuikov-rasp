@@ -2877,7 +2877,7 @@ html.ui-motion .nav.nav-with-icons .nav-ico {
 }
 /* Two opaque panes move together, like a native horizontal pager. */
 .tab-pane[data-tab="schedule"] > .tab-pane-inner { position: relative; overflow-x: clip; }
-.tab-pane[data-tab="schedule"] .day-outgoing {
+.tab-pane[data-tab="schedule"] .day-outgoing, .journal-editor > .day-outgoing, .study-panel > .day-outgoing {
   position: absolute;
   z-index: 3;
   box-sizing: border-box;
@@ -4474,6 +4474,8 @@ html[data-theme='dark'] .home-feed-due.is-overdue {
 
 /* ================= Учёба: единый ритм отступов ================= */
 .study-panel {
+  position: relative;
+  overflow-x: clip;
   padding-top: 4px;
 }
 

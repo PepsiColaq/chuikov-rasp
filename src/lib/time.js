@@ -7,7 +7,7 @@
 import { state } from './app-state.js'
 import { DAY_SWAP_MOTION, ROLE_RU } from './constants.js'
 import { motionOk } from './ui-feedback.js'
-import { getSession } from './store.js'
+import { getSession, sessionCanWriteGroup } from './store.js'
 import { DAY_NAMES } from '../data/seed.js'
 import { clockDateISO, clockMinutes, clockNow, clockOverrideLabel } from './clock.js'
 
@@ -89,9 +89,10 @@ export function selectScheduleDate(iso) {
   state.calendarMonthOffset = null
 }
 
-export function weekRangeLabel() {
+export function weekRangeLabel(endDay) {
+  const last = endDay || 5
   const mon = formatDateRu(dateForWeekday(1))
-  const end = formatDateRu(dateForWeekday(5))
+  const end = formatDateRu(dateForWeekday(last))
   if (state.weekOffset === 0) return `Эта неделя · ${mon}–${end}`
   if (state.weekOffset === -1) return `Прошлая · ${mon}–${end}`
   if (state.weekOffset === 1) return `Следующая · ${mon}–${end}`
@@ -130,13 +131,7 @@ export function weekdayNumFromIso(iso) {
 }
 
 export function canEdit(groupId) {
-  const s = getSession()
-  if (!s) return false
-  if (s.role === 'admin') return true
-  // Куратор ведёт свои группы (или все, если groupId пустой) — как староста.
-  if (s.role === 'curator') return !s.groupId || s.groupId === groupId
-  if (s.role === 'starosta' && s.allGroups) return true
-  return s.role === 'starosta' && s.groupId === groupId
+  return sessionCanWriteGroup(getSession(), groupId)
 }
 
 export function normalizeSuggestKey(s) {

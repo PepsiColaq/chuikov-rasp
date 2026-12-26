@@ -12,18 +12,19 @@ import { WEEK_MAX, setScheduleView, state } from '../lib/app-state.js'
 import { clockNow } from '../lib/clock.js'
 import { attendanceSnapshot } from '../lib/attendance.js'
 import { disclosure } from '../lib/disclosure.js'
-import { flash, hapticTap, motionOk, textNode, showToast } from '../lib/ui-feedback.js'
+import { flash, hapticTap, motionOk, replaceDayPanel, textNode, showToast } from '../lib/ui-feedback.js'
 import { DAY_SWAP_MOTION, FORMATION_SKIP_SUBJECT, HW_EMPTY_QUIET, HW_TAB_BY_DAY, PROFILE_AVATARS } from '../lib/constants.js'
 import { collectHwPhotoEntries, renderHwAttachments } from '../features/lightbox.js'
 import { addHomework, deleteHomework, getAppSettings, getGroup, getHomework, getLessons, getOverridesForDate, getSession, getSessionInfo, getSessionLessons, isRemoteMode, lessonsForDate, resolveLesson, sessionLessonsForGroup, sessionStatusForGroup, sessionWavesForGroup, uploadHomeworkFiles } from '../lib/store.js'
 import { el } from '../lib/security.js'
 import { DAY_NAMES, DAY_SHORT, breakMinutes } from '../data/seed.js'
-import { canGradeGroup, formationAutofill, getFormationDay, listStudents, setFormationCancelled, setFormationMark } from '../lib/journal.js'
+import { canGradeGroup, canWriteHomeworkGroup, formationAutofill, getFormationDay, listStudents, setFormationCancelled, setFormationMark } from '../lib/journal.js'
 import { markStampLine, personRest, personSurname, reportStampLine } from '../journal-ui.js'
 import { hub } from '../app/hub.js'
 import { isInitialDataLoading } from '../app/loading-state.js'
 import { scheduleViewToggle } from '../app/view-toggle.js'
 import { wireDayDrag } from '../app/day-drag.js'
+import { stableWeekDays, visibleWeekDay } from '../lib/week-strip.js'
 
 // Эти функции живут в main.js — зовём их через мост, а не импортом (иначе цикл).
 const calendarDateForWeekday = (...args) => hub.calendarDateForWeekday(...args)
@@ -231,14 +232,21 @@ function dayStripLabel(days) {
   return `${from} – ${dayLabel(last)}${year}`
 }
 
+function visibleTeachingDays(group, dueDates = group ? new Set(getHomework(group.id).filter(h => !isFormationSkipHw(h)).map(h => h.dueDate)) : new Set()) {
+  const saturday = dateForWeekday(6), sunday = dateForWeekday(7)
+  return stableWeekDays({
+    hasSaturday: dueDates.has(saturday) || !!(group && lessonsForDate(group.id, saturday).length),
+    hasSunday: dueDates.has(sunday) || !!(group && lessonsForDate(group.id, sunday).length),
+  })
+}
+
 export function renderDays({ allowGrid = false, showViewToggle = false } = {}) {
   const group = getGroup(state.groupId)
-  const days = [1, 2, 3, 4, 5]
-  const due = !allowGrid && group
-    ? new Set(getHomework(group.id).filter((h) => !isFormationSkipHw(h)).map((h) => h.dueDate))
-    : null
-  if (state.day >= 6 || due?.has(dateForWeekday(6)) || (group && lessonsForDate(group.id, dateForWeekday(6)).length)) days.push(6)
-  if (state.day === 7 || due?.has(dateForWeekday(7)) || (group && getSessionLessons(group.id, dateForWeekday(7)).length)) days.push(7)
+  const dueDates = group ? new Set(getHomework(group.id).filter(h => !isFormationSkipHw(h)).map(h => h.dueDate)) : new Set()
+  const due = allowGrid ? null : dueDates
+  const days = visibleTeachingDays(group, dueDates)
+  const selectedDay = visibleWeekDay(days, state.day)
+  if (due && state.hwFilterDate && !days.some(d => dateForWeekday(d) === state.hwFilterDate)) state.hwFilterDate = ''
 
   // Переключатель «Сетка / Неделя / Сессия» стоит прямо над содержимым
   // расписания, а не в шапке: так он визуально привязан к тому, что меняет,
@@ -259,6 +267,18 @@ export function renderDays({ allowGrid = false, showViewToggle = false } = {}) {
     return el('div', { className: 'week-block is-session' }, withToggle([renderSessionList()]))
   }
 
+  function changeWeek(offset) {
+    const prev = state.weekOffset
+    state.calendarMonthOffset = null
+    state.weekOffset = offset
+    if (!allowGrid && isHwView() && HW_TAB_BY_DAY && mobileLayout()) {
+      state.hwFilterDate = ''
+      if (swapHomework(strip.closest('.week-block'), Math.sign(offset - prev), true)) return
+    }
+    if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
+    else softUpdateNav()
+  }
+
   const weekNav = el('div', { className: 'week-nav' }, [
     el('button', {
       type: 'button',
@@ -266,27 +286,15 @@ export function renderDays({ allowGrid = false, showViewToggle = false } = {}) {
       title: 'Прошлая неделя',
       'aria-label': 'Прошлая неделя',
       disabled: state.weekOffset <= -WEEK_MAX,
-      onClick: () => {
-        if (state.weekOffset > -WEEK_MAX) {
-          state.calendarMonthOffset = null
-          state.weekOffset -= 1
-          if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
-          else softUpdateNav()
-        }
-      },
+      onClick: () => changeWeek(state.weekOffset - 1),
     }, [el('span', { className: 'legacy-caret', text: '←' }), icon('prev')]),
     el('button', {
       type: 'button',
       className: 'week-nav-label',
       title: 'Вернуться к текущей неделе',
-      onClick: () => {
-        state.weekOffset = 0
-        state.calendarMonthOffset = null
-        if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
-        else softUpdateNav()
-      },
+      onClick: () => changeWeek(0),
     }, [
-      el('span', { className: 'week-long', text: weekRangeLabel() }),
+      el('span', { className: 'week-long', text: weekRangeLabel(days.at(-1)) }),
       el('span', { className: 'mobile-only', text: dayStripLabel(days) }),
     ]),
     el('button', {
@@ -295,20 +303,13 @@ export function renderDays({ allowGrid = false, showViewToggle = false } = {}) {
       title: 'Следующая неделя',
       'aria-label': 'Следующая неделя',
       disabled: state.weekOffset >= WEEK_MAX,
-      onClick: () => {
-        if (state.weekOffset < WEEK_MAX) {
-          state.calendarMonthOffset = null
-          state.weekOffset += 1
-          if (!refreshTabPanes(['schedule', 'hw'])) render({ force: true })
-          else softUpdateNav()
-        }
-      },
+      onClick: () => changeWeek(state.weekOffset + 1),
     }, [el('span', { className: 'legacy-caret', text: '→' }), icon('next')]),
   ])
 
   // Общая логика для короткого нажатия и протяжки.
   const chooseDay = (d) => {
-    const prev = state.day
+    const prev = visibleWeekDay(days, state.day)
     if (isHwView() && HW_TAB_BY_DAY) {
       if (mobileLayout()) {
         const date = dateForWeekday(d)
@@ -316,20 +317,25 @@ export function renderDays({ allowGrid = false, showViewToggle = false } = {}) {
       } else {
         state.hwDaySeek = { notify: true }
       }
-    } else if (d === prev) return
+    } else if (d === prev && Number(state.day) === d) return
     hapticTap()
     state.daySwap = prev !== d && DAY_SWAP_MOTION && motionOk() ? (d > prev ? 'right' : 'left') : null
     state.day = d
     // При обычном выборе дня оставляем кнопки на месте. Так сохраняются
-    // фокус, переход цвета и прокрутка. После выходного число кнопок может измениться.
+    // фокус, переход цвета и прокрутка. Выходные остаются на этой неделе.
     const panel = strip.closest('.week-block')?.nextElementSibling
-    if (allowGrid && prev < 6 && panel) {
+    if (!allowGrid && isHwView() && HW_TAB_BY_DAY && mobileLayout() && panel) {
+      // Повторное нажатие возвращает всю неделю.
+      const direction = !state.hwFilterDate ? -1 : d >= prev ? 1 : -1
+      if (swapHomework(strip.closest('.week-block'), direction, false)) return
+    }
+    if (allowGrid && panel) {
       for (const button of strip.querySelectorAll('button[data-day]')) {
         const active = Number(button.dataset.day) === d
         button.classList.toggle('active', active)
         button.setAttribute('aria-pressed', String(active))
       }
-      replaceScheduleDayPanel(panel, renderSchedule())
+      replaceDayPanel(panel, renderSchedule())
       state.daySwap = null
       if (state.studyMode === 'hw' || canGradeGroup(getSession(), state.groupId)) refreshTabPanes(['grades'])
       return
@@ -340,15 +346,15 @@ export function renderDays({ allowGrid = false, showViewToggle = false } = {}) {
       maybeSeekHwDay()
     }
   }
-  const wholeWeek = due && mobileLayout() && state.hwFilterDate !== dateForWeekday(state.day)
+  const wholeWeek = due && mobileLayout() && state.hwFilterDate !== dateForWeekday(selectedDay)
   const strip = el(
     'div',
     { className: 'days' },
     days.map((d) =>
       el('button', {
         type: 'button',
-        className: [!wholeWeek && state.day === d ? 'active' : '', due?.has(dateForWeekday(d)) ? 'has-work' : ''].join(' ').trim(),
-        'aria-pressed': String(!wholeWeek && state.day === d),
+        className: [!wholeWeek && selectedDay === d ? 'active' : '', due?.has(dateForWeekday(d)) ? 'has-work' : ''].join(' ').trim(),
+        'aria-pressed': String(!wholeWeek && selectedDay === d),
         'aria-current': dateForWeekday(d) === todayISO() ? 'date' : null,
         'aria-label': dayLabel(dateForWeekday(d), { weekday: 'long', month: 'long', day: 'numeric' }) + (due?.has(dateForWeekday(d)) ? ', есть задания' : ''),
         dataset: { day: String(d) },
@@ -629,7 +635,7 @@ export function renderLessonCard(lesson, dateStr, groupId, opts = {}) {
   const hwList = hwAll.filter((h) => !h.dueDate || h.dueDate === dateStr)
   const hasHw = hwList.length > 0
   const expanded = state.expandedHw.has(lesson.id)
-  const editor = canEdit(groupId)
+  const editor = canWriteHomeworkGroup(getSession(), groupId)
   const showHwToggle = hasHw || editor || !HW_EMPTY_QUIET
   const isLive = !!opts.isLive && !view.cancelled
   // На экзамене/зачёте задают не «домашку», а говорят, что взять с собой.
@@ -638,7 +644,7 @@ export function renderLessonCard(lesson, dateStr, groupId, opts = {}) {
 
   const kids = []
   const journalLink =
-    editor && !view.cancelled && canGradeGroup(getSession(), groupId)
+    !view.cancelled && canGradeGroup(getSession(), groupId)
       ? el('button', {
           type: 'button',
           className: 'lesson-journal-link',
@@ -811,11 +817,12 @@ export function resolveFormation(groupId, dateStr, lessons) {
   }
   const lead = formationLeadMinutes()
   const anchor = inPerson[0]
+  const day = getLoadedFormationDay(groupId, dateStr)
   return {
     show: true,
     // Отмену подтягиваем из formation_days асинхронно (см. state.formationDay).
-    skipped: !!state.formationDay?.cancelled,
-    note: state.formationDay?.note || '',
+    skipped: !!day?.cancelled,
+    note: day?.note || '',
     anchorStart: anchor.start,
     formStart: subtractMinutes(anchor.start, lead),
     anchorSubject: anchor.subject,
@@ -825,14 +832,22 @@ export function resolveFormation(groupId, dateStr, lessons) {
 
 export function renderFormationCard(groupId, dateStr, formation) {
   if (!formation?.show || !formation.formStart) return null
-  const editable = canEdit(groupId)
+  const editable = canGradeGroup(getSession(), groupId)
 
   const toggle = async (cancelled) => {
+    const token = getSession()?.token || ''
+    const key = `${groupId}|${dateStr}`
     try {
       const res = await setFormationCancelled(groupId, dateStr, cancelled, '')
-      state.formationDay = { cancelled: !!res?.cancelled, note: '', canEdit: true, marks: [] }
+      // An old response must not overwrite a newly selected day or session.
+      const current = formationLoadKey === key && formationLoadToken === token &&
+        (getSession()?.token || '') === token
+      if (current) {
+        ++formationLoadVersion
+        state.formationDay = { cancelled: !!res?.cancelled, note: '', canEdit: true, marks: [] }
+      }
       flash(cancelled ? 'Построение отменено на этот день' : 'Построение снова в расписании')
-      render({ force: true })
+      if (current) render({ force: true })
     } catch (err) {
       flash(err.message, true)
     }
@@ -902,24 +917,35 @@ export function renderFormationCard(groupId, dateStr, formation) {
   ])
 }
 
+// A snapshot is valid only for the exact group, date and current login.
+export function getLoadedFormationDay(groupId, dateStr) {
+  const token = getSession()?.token || ''
+  return token && formationLoadToken === token && formationLoadKey === `${groupId}|${dateStr}`
+    ? state.formationDay : null
+}
+
 export function loadFormationDay(groupId, dateStr) {
   const key = `${groupId}|${dateStr}`
-  if (formationLoadKey === key) return
+  const token = getSession()?.token || ''
+  if (formationLoadKey === key && formationLoadToken === token) return
+  const request = ++formationLoadVersion
   formationLoadKey = key
-  const session = getSession()
-  if (!session?.token) {
-    state.formationDay = { cancelled: false, note: '', canEdit: false, marks: [] }
-    return
-  }
+  formationLoadToken = token
+  // Clear the old date immediately, before the next network response.
+  state.formationDay = null
+  if (!token) return
+  const isCurrent = () => formationLoadVersion === request &&
+    formationLoadKey === key && formationLoadToken === token &&
+    (getSession()?.token || '') === token
   getFormationDay(groupId, dateStr)
     .then((day) => {
-      if (formationLoadKey !== key) return
-      const before = state.formationDay?.cancelled
+      if (!isCurrent()) return
+      const before = state.formationDay
       state.formationDay = day
-      if (before !== day.cancelled) softRefreshCurrentTab()
+      if (!!before?.cancelled !== !!day?.cancelled || (before?.note || '') !== (day?.note || '')) softRefreshCurrentTab()
     })
     .catch(() => {
-      formationLoadKey = ''
+      if (isCurrent()) formationLoadKey = ''
     })
 }
 
@@ -1051,9 +1077,9 @@ export function paintFormationTools(spec, group, students, byStudent, tools, rel
       },
     }),
   )
+  tools.append(links)
+  if (stamp) tools.append(el('p', { className: 'journal-report-stamp', text: stamp }))
   tools.append(
-    links,
-    stamp ? el('p', { className: 'journal-report-stamp', text: stamp }) : null,
     el('p', {
       className: 'muted journal-hint',
       text: 'Отмечай только построение. Оценки и пары — в журнале пары.',
@@ -1171,55 +1197,10 @@ async function shareDay(group, iso, lessons, formation) {
   }
 }
 
-// Native-style day paging: two opaque panels move in lockstep.
-// The outgoing visual layer is inert and the date strip does not move.
-function replaceScheduleDayPanel(previous, next) {
-  const parent = previous.parentElement
-  parent?.querySelector(':scope > .day-outgoing')?.remove()
-  previous.classList.remove('day-slide-in', 'day-swap', 'day-swap-left', 'day-swap-right')
-  if (!parent || !next.classList.contains('day-swap') || !motionOk()) {
-    previous.replaceWith(next)
-    return
-  }
-  const before = previous.getBoundingClientRect()
-  const container = parent.getBoundingClientRect()
-  if (!before.width || !before.height) {
-    previous.replaceWith(next)
-    return
-  }
-  const outgoing = previous.cloneNode(true)
-  outgoing.classList.remove('day-swap', 'day-swap-left', 'day-swap-right', 'day-slide-in', 'day-drag-preview')
-  outgoing.classList.add('day-outgoing', next.classList.contains('day-swap-right') ? 'day-exit-right' : 'day-exit-left')
-  outgoing.removeAttribute('id')
-  outgoing.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'))
-  outgoing.setAttribute('aria-hidden', 'true')
-  outgoing.inert = true
-  outgoing.style.cssText = ''
-  outgoing.style.left = `${before.left - container.left}px`
-  outgoing.style.top = `${before.top - container.top}px`
-  outgoing.style.width = `${before.width}px`
-  previous.replaceWith(next)
-  outgoing.style.minHeight = `${Math.max(before.height, next.offsetHeight)}px`
-  next.classList.add('day-slide-in')
-  parent.append(outgoing)
-  const removeOutgoing = (event) => {
-    if (event && (event.target !== outgoing || event.animationName !== 'day-slide-out')) return
-    outgoing.remove()
-  }
-  const finishIncoming = (event) => {
-    if (event && (event.target !== next || event.animationName !== 'day-slide-in')) return
-    next.classList.remove('day-slide-in', 'day-swap', 'day-swap-left', 'day-swap-right')
-    next.removeEventListener('animationend', finishIncoming)
-  }
-  outgoing.addEventListener('animationend', removeOutgoing)
-  next.addEventListener('animationend', finishIncoming)
-  window.setTimeout(removeOutgoing, 450)
-  window.setTimeout(finishIncoming, 450)
-}
-
 export function renderSchedule() {
   const group = getGroup(state.groupId)
-  const dateStr = dateForWeekday(state.day)
+  const displayDay = state.scheduleView === 'grid' ? state.day : visibleWeekDay(visibleTeachingDays(group), state.day)
+  const dateStr = dateForWeekday(displayDay)
   // В сессию на дате стоят «свои» пары — недельный шаблон на этот день не показываем.
   const lessons = group ? lessonsForDate(group.id, dateStr) : []
   const sessionMode = !!(group && getSessionLessons(group.id, dateStr).length)
@@ -1237,7 +1218,7 @@ export function renderSchedule() {
     ]),
     el('p', {
       className: 'muted',
-      text: `${DAY_NAMES[state.day] || ''} · ${formatDateRu(dateStr)}`,
+      text: `${DAY_NAMES[displayDay] || ''} · ${formatDateRu(dateStr)}`,
     }),
   ])
 
@@ -1782,6 +1763,29 @@ export function renderMonthCalendar() {
   return card
 }
 
+function swapHomework(week, direction, rebuildDays) {
+  const panel = week?.nextElementSibling
+  if (!panel) return false
+  state.daySwap = null
+  if (rebuildDays) {
+    week.replaceWith(renderDays())
+  } else {
+    for (const button of week.querySelectorAll('.days button[data-day]')) {
+      const active = dateForWeekday(Number(button.dataset.day)) === state.hwFilterDate
+      button.classList.toggle('active', active)
+      button.setAttribute('aria-pressed', String(active))
+    }
+  }
+  const next = renderHwTab()
+  if (direction && DAY_SWAP_MOTION && motionOk()) {
+    next.classList.add('day-swap', direction > 0 ? 'day-swap-left' : 'day-swap-right')
+  }
+  replaceDayPanel(panel, next)
+  refreshTabPanes(['schedule'])
+  softUpdateNav()
+  return true
+}
+
 export function renderHwTab() {
   const group = getGroup(state.groupId)
   const weekStart = dateForWeekday(1)
@@ -1796,7 +1800,7 @@ export function renderHwTab() {
   // чтобы контент не «прыгал».
   if (isInitialDataLoading() && isRemoteMode() && !list.length) {
     const sk = el('div', { className: daySwapPanelClass('panel', { allow: !HW_TAB_BY_DAY }) }, [
-      el('p', { className: 'muted', text: `За ${weekRangeLabel().toLowerCase()}` }),
+      el('p', { className: 'muted', text: `За ${weekRangeLabel(visibleTeachingDays(group).at(-1)).toLowerCase()}` }),
     ])
     for (let i = 0; i < 3; i++) {
       sk.append(
@@ -1813,7 +1817,7 @@ export function renderHwTab() {
   const panel = el('div', { className: daySwapPanelClass('panel', { allow: !HW_TAB_BY_DAY }) }, [
     el('p', {
       className: 'muted',
-      text: `За ${weekRangeLabel().toLowerCase()}`,
+      text: `За ${weekRangeLabel(visibleTeachingDays(group).at(-1)).toLowerCase()}`,
     }),
   ])
   if (!list.length) {
@@ -1831,7 +1835,7 @@ export function renderHwTab() {
         renderHwCard(h, {
           showDue: true,
           groupId: group.id,
-          canDelete: canEdit(group.id),
+          canDelete: canWriteHomeworkGroup(getSession(), group.id),
         }),
       )
     }
@@ -1839,7 +1843,7 @@ export function renderHwTab() {
   }
 
   const byDay = new Map()
-  const selected = state.hwFilterDate === dateForWeekday(state.day)
+  const selected = state.hwFilterDate === dateForWeekday(visibleWeekDay(visibleTeachingDays(group), state.day))
   if (selected) {
     panel.classList.add('hw-filtered')
     panel.append(el('button', {
@@ -1847,7 +1851,7 @@ export function renderHwTab() {
       text: 'Все задания за неделю · ' + list.length,
       onClick: () => {
         state.hwFilterDate = ''
-        if (!refreshTabPanes(['grades'])) render({ force: true })
+        if (!swapHomework(panel.previousElementSibling, -1, false)) render({ force: true })
       },
     }))
     if (!list.some((item) => item.dueDate === state.hwFilterDate)) {
@@ -1890,7 +1894,7 @@ export function renderHwTab() {
             renderHwCard(h, {
               showDue: false,
               groupId: group.id,
-              canDelete: canEdit(group.id),
+              canDelete: canWriteHomeworkGroup(getSession(), group.id),
             }),
           ),
         ],
@@ -2026,7 +2030,7 @@ export function linkifyHwText(raw, className = 'hw-text') {
 }
 
 // Приватная отметка на этом устройстве. Храним только ID, без текста и вложений.
-function homeworkCheck(h, groupId) {
+export function homeworkCheck(h, groupId, compact = false) {
   if (!h.id) return null
   const session = getSession()
   const owner = session?.studentId || session?.codeId || session?.role || 'guest'
@@ -2037,7 +2041,7 @@ function homeworkCheck(h, groupId) {
     return new Set(Array.isArray(ids) ? ids : [])
   }
   const button = el('button', {
-    className: 'hw-check mobile-only', type: 'button',
+    className: 'hw-check mobile-only' + (compact ? ' is-compact' : ''), type: 'button',
     title: 'Отметка сохраняется на этом устройстве',
     onClick: () => {
       try {
@@ -2045,7 +2049,9 @@ function homeworkCheck(h, groupId) {
         if (ids.has(id)) ids.delete(id)
         else ids.add(id)
         localStorage.setItem(key, JSON.stringify([...ids].slice(-500)))
-        paint(ids.has(id))
+        for (const other of document.querySelectorAll('.hw-check')) {
+          if (other.dataset.homeworkKey === key && other.dataset.homeworkId === id) paint(ids.has(id), other)
+        }
         hapticTap()
         showToast(ids.has(id) ? 'Выполнено · на этом устройстве' : 'Отметка снята')
       } catch {
@@ -2053,9 +2059,13 @@ function homeworkCheck(h, groupId) {
       }
     },
   })
-  const paint = (done) => {
-    button.setAttribute('aria-pressed', String(done))
-    button.replaceChildren(icon(done ? 'complete' : 'done', 18), done ? 'Выполнено' : 'Отметить выполненным')
+  button.dataset.homeworkKey = key
+  button.dataset.homeworkId = id
+  if (compact) button.setAttribute('aria-label', 'Готово · ' + h.subject)
+  const paint = (done, target = button) => {
+    target.setAttribute('aria-pressed', String(done))
+    target.replaceChildren(icon(done ? 'complete' : 'done', 18))
+    if (!target.classList.contains('is-compact')) target.append(done ? 'Выполнено' : 'Отметить выполненным')
   }
   try {
     paint(read().has(id))
@@ -2108,3 +2118,5 @@ export function renderHwCard(h, { showDue = true, groupId = '', canDelete = fals
 
 /** Подтянуть статус построения дня (отмена + расход) без блокировки UI. */
 let formationLoadKey = ''
+let formationLoadToken = ''
+let formationLoadVersion = 0

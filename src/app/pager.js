@@ -5,6 +5,7 @@
 // синхронизации, её дёргают отовсюду.
 
 import { state, WEEK_MAX } from '../lib/app-state.js'
+import { icon } from '../lib/mobile-ui.js'
 import { HW_TAB_BY_DAY, TAB_ORDER } from '../lib/constants.js'
 import { flash, hapticTap, motionOk } from '../lib/ui-feedback.js'
 import { dateForWeekday, formatDateRu, weekdayFromISO, todayISO } from '../lib/time.js'
@@ -14,7 +15,8 @@ import { renderTeachersTab } from '../screens/directory.js'
 import { renderOverridesTab } from '../screens/admin.js'
 import { renderMore } from '../screens/more.js'
 import { el } from '../lib/security.js'
-import { getGroup, getLessons, lessonsForDate } from '../lib/store.js'
+import { getGroup, getLessons, getSession, lessonsForDate } from '../lib/store.js'
+import { canWriteHomeworkGroup, resolveHomeworkEditor, studyGroupTarget } from '../lib/journal.js'
 import { renderGradesTab } from '../journal-ui.js'
 import { hub } from './hub.js'
 import { syncScheduleViewToggle } from './view-toggle.js'
@@ -181,35 +183,25 @@ export function journalCtx() {
     weekdayFromISO,
     todayISO,
     weekMax: WEEK_MAX,
-    shiftJournalWeek: (delta) => {
-      const next = Math.max(-WEEK_MAX, Math.min(WEEK_MAX, state.weekOffset + delta))
-      if (next === state.weekOffset) return
+    selectJournalDate(day, weekOffset) {
+      const week = Math.max(-WEEK_MAX, Math.min(WEEK_MAX, weekOffset))
+      if (week === state.weekOffset && day === Number(state.day)) return
       hapticTap()
-      state.weekOffset = next
+      state.weekOffset = week
+      state.day = day
       state.calendarMonthOffset = null
-      refreshTabPanes(['grades', 'schedule'])
-      softUpdateNav()
-    },
-    goJournalToday: () => {
-      hapticTap()
-      state.weekOffset = 0
-      state.day = weekdayFromISO(todayISO()) || 1
-      state.calendarMonthOffset = null
-      refreshTabPanes(['grades', 'schedule'])
-      softUpdateNav()
-    },
-    /** Сменить день прямо из журнала, без прыжка на «Пары». */
-    setDay: (d) => {
-      const prev = Number(state.day)
-      const next = Number(d)
-      if (!next || next === prev) return
-      hapticTap()
-      state.day = next
-      state.calendarMonthOffset = null
-      refreshTabPanes(['grades', 'schedule'])
+      refreshTabPanes(['schedule'])
       softUpdateNav()
     },
   }
+}
+
+function refreshHomeworkRights(wrap, groupId, tabs) {
+  const session = getSession()
+  if (session?.role !== 'student' || !session.token || session.groupId !== groupId || canWriteHomeworkGroup(session, groupId)) return
+  resolveHomeworkEditor(session, groupId).then(allowed => {
+    if (allowed && wrap.isConnected && state.groupId === groupId && getSession()?.token === session.token) refreshTabPanes(tabs)
+  }).catch(() => {})
 }
 
 export function renderTabBody(tabId, group, opts = {}) {
@@ -218,7 +210,7 @@ export function renderTabBody(tabId, group, opts = {}) {
   if (consumeCascade) state.cascade = false
   const cascade = tabId !== 'schedule' && wantCascade && motionOk()
   const wrap = el('div', { className: cascade ? 'tab-pane-inner do-cascade' : 'tab-pane-inner' })
-  const heading = { grades: 'Учёба', teachers: 'Справочник', more: 'Профиль' }[tabId]
+  const heading = { grades: 'Учёба', teachers: 'Поиск', more: 'Профиль' }[tabId]
   if (heading && (tabId !== 'more' || !state.moreScreen)) {
     wrap.append(el('div', { className: 'screen-head mobile-only' }, [el('h2', { text: heading })]))
   }
@@ -226,6 +218,7 @@ export function renderTabBody(tabId, group, opts = {}) {
   else if (tabId === 'schedule') {
     wrap.append(renderDays({ allowGrid: true, showViewToggle: true }))
     if (state.scheduleView !== 'session') wrap.append(renderSchedule())
+    refreshHomeworkRights(wrap, group?.id || state.groupId, ['schedule'])
   } else if (tabId === 'grades') wrap.append(renderStudyTab())
   else if (tabId === 'teachers') wrap.append(renderTeachersTab())
   // Старые id: панелей для них больше нет, но внутренние вызовы остались рабочими
@@ -243,6 +236,23 @@ export function renderTabBody(tabId, group, opts = {}) {
 /** Вкладка «Учёба»: журнал с оценками и домашка — переключатель в шапке вкладки. */
 export function renderStudyTab() {
   const wrap = el('div', { className: 'panel study-panel' })
+  const target = studyGroupTarget(getSession(), state.groupId)
+  const ownGroup = target !== state.groupId ? getGroup(target) : null
+  if (ownGroup) {
+    const selected = getGroup(state.groupId)
+    wrap.append(el('div', { className: 'card study-group-gate' }, [
+      el('div', { className: 'study-group-gate-icon' }, [icon('grades', 28)]),
+      el('h3', { text: 'Учёба в своей группе' }),
+      el('p', { className: 'muted', text: 'Сейчас вы смотрите ' + (selected?.name || 'другую группу') + '. Журнал и домашка привязаны к вашему коду доступа.' }),
+      el('div', { className: 'study-group-membership' }, [
+        el('span', { className: 'muted', text: 'Ваша группа' }),
+        el('strong', { text: ownGroup.name }),
+      ]),
+      el('button', { type: 'button', className: 'btn study-own-group', text: 'Перейти в ' + ownGroup.name, onClick: () => hub.gotoTab('grades', { ownStudy: true }) }),
+      el('button', { type: 'button', className: 'btn secondary study-foreign-schedule', text: 'Вернуться к расписанию', onClick: () => hub.gotoTab('schedule') }),
+    ]))
+    return wrap
+  }
   const mode = state.studyMode === 'hw' ? 'hw' : 'grades'
   const chip = (id, label) =>
     el('button', {
@@ -264,7 +274,10 @@ export function renderStudyTab() {
       el('div', { className: 'study-tabs' }, [chip('grades', 'Журнал'), chip('hw', 'Домашка')]),
     ]),
   )
-  if (mode === 'hw') wrap.append(renderDays(), renderHwTab())
+  if (mode === 'hw') {
+    wrap.append(renderDays(), renderHwTab())
+    refreshHomeworkRights(wrap, state.groupId, ['grades'])
+  }
   else wrap.append(renderGradesTab(journalCtx()))
   return wrap
 }

@@ -340,7 +340,7 @@ export function openNewsReader(items, startIndex = 0) {
           })
         : null,
       el('div', { className: 'news-reader-head' }, [
-        item.pinned ? el('span', { className: 'news-reader-pin', text: 'Главное' }) : null,
+        el('span', { className: 'news-reader-pin', text: item.topic || taggedStory(item).topic }),
         el('h1', { className: 'news-reader-title', text: item.title }),
         el('p', { className: 'news-reader-date' }, [
           el('span', { text: formatNewsDate(item.createdAt) }),
@@ -582,6 +582,7 @@ export function openNewsReader(items, startIndex = 0) {
     state.newsEdit = {
       id: item.id,
       title: item.title,
+      topic: item.topic,
       body: item.body,
       attachments: (item.attachments || []).slice(),
       pinned: !!item.pinned,
@@ -690,8 +691,23 @@ export function openNewsReader(items, startIndex = 0) {
  * Карусель событий на главной — как в МГЮА: фото во всю ширину, подпись поверх,
  * листается пальцем, точки внизу. Первое, что видит студент, — картинка события.
  */
+const newsTopics = ['Официально', 'Жизнь колледжа', 'Сессия']
+
+// Старые публикации получают рубрику по заголовку. При редактировании автор
+// выбирает её явно. В текстовом поле сохраняется читаемая метка для старых клиентов.
+function taggedStory(item) {
+  const title = String(item.title || '').trim()
+  const explicit = newsTopics.find(topic => title.startsWith('[' + topic + '] '))
+  const topic = explicit || (/экзамен|зач[её]т|сесси/iu.test(title) ? 'Сессия'
+    : /поздрав|д[её]м рожден|день рожден|юбиле|любим|праздну|турнир|экскурси|конкурс|фестивал|кружок|🎉|🎂/iu.test(title)
+      ? 'Жизнь колледжа'
+      : /расписани|объявлени|приказ|сотрудник[а-я]* (?:овд|органов)|внимание|обязательн|изменени/iu.test(title)
+        ? 'Официально' : 'Жизнь колледжа')
+  return { ...item, topic, title: explicit ? title.slice(explicit.length + 3) : title }
+}
+
 export function renderHomeHero(group) {
-  const items = getNews(group?.id || state.groupId)
+  const items = getNews(group?.id || state.groupId).map(taggedStory)
   const canEditNews = canWriteNews(state.groupId)
 
   if (!items.length) {
@@ -743,7 +759,7 @@ export function renderHomeHero(group) {
         el('div', { className: 'home-hero-veil', 'aria-hidden': 'true' }),
         el('div', { className: 'home-hero-caption' }, [
           el('div', { className: 'home-hero-caption-top' }, [
-            item.pinned ? el('span', { className: 'home-hero-pin', text: 'главное' }) : null,
+            el('span', { className: 'home-hero-pin', text: item.topic }),
             el('span', { className: 'home-hero-date', text: formatNewsDate(item.createdAt) }),
           ]),
           el('p', { className: 'home-hero-caption-title', text: item.title }),
@@ -1084,6 +1100,7 @@ export function renderNewsComposer(group) {
       state.newsDraft = {
         editId: editing.id,
         title: editing.title || '',
+        topic: editing.topic || taggedStory(editing).topic,
         body: editing.body || '',
         pinned: !!editing.pinned,
         attachments: (editing.attachments || []).slice(),
@@ -1113,6 +1130,11 @@ export function renderNewsComposer(group) {
     placeholder: 'Заголовок — «Экскурсия 20 ноября»',
   })
   title.value = draft.title
+  const category = el('select', {
+    'aria-label': 'Рубрика новости',
+    onChange: () => { draft.topic = category.value },
+  }, newsTopics.map(topic => el('option', { value: topic, text: topic })))
+  category.value = draft.topic || 'Жизнь колледжа'
 
   const body = el('textarea', {
     className: 'news-compose-grow',
@@ -1361,6 +1383,7 @@ export function renderNewsComposer(group) {
   })
 
   const form = el('form', { className: 'news-compose-form' }, [
+    el('div', { className: 'field' }, [el('label', { text: 'Рубрика' }), category]),
     el('div', { className: 'field' }, [el('label', { text: 'Заголовок' }), title]),
     el('div', { className: 'field' }, [el('label', { text: 'Текст' }), body]),
     el('div', { className: 'field' }, [
@@ -1393,6 +1416,11 @@ export function renderNewsComposer(group) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault()
     const t = title.value.trim()
+    const tagged = '[' + category.value + '] ' + t
+    if (tagged.length > 120) {
+      showToast('Сократи заголовок на ' + (tagged.length - 120) + ' симв.', true)
+      return
+    }
     if (!t) {
       showToast('Нужен заголовок', true)
       return
@@ -1401,7 +1429,7 @@ export function renderNewsComposer(group) {
     submit.textContent = editing ? 'Сохраняю…' : 'Публикую…'
     const payload = {
       groupId: toAll.checked && isAdmin ? null : state.groupId,
-      title: t,
+      title: tagged,
       body: body.value.trim(),
       attachments: draft.attachments,
       pinned: pinned.checked,
@@ -1473,7 +1501,7 @@ function nextClass(groupId, today) {
     for (const lesson of lessons) {
       const view = resolveLesson(lesson, changes.find((change) => change.lessonId === lesson.id))
       if (view.cancelled) continue
-      return { lesson, view, date, label: offset === 1 ? 'Завтра' : dayLabel(date) }
+      return { lesson, view, date }
     }
   }
   return null
@@ -1497,7 +1525,7 @@ export function mobileAgenda(group) {
   const date = item?.date || today
   const lesson = item?.lesson
   const view = item?.view
-  const label = live ? 'Сейчас' : (item?.label || (lesson ? 'Дальше' : 'Сегодня'))
+  const label = date !== today ? dayLabel(date) : live ? 'Сейчас' : lesson ? 'Дальше' : 'Сегодня'
   const kind = lesson?.kind || (lesson?.session ? 'Сессия' : 'Пара')
   const timer = live ? 'Ещё ' + humanMins(status.minsLeft)
     : status?.kind === 'next' ? 'Через ' + humanMins(status.minsUntil) : ''
@@ -1505,8 +1533,8 @@ export function mobileAgenda(group) {
   const title = lesson ? view.effectiveSubject : (status?.kind === 'done' ? 'Пары закончились' : 'Сегодня без пар')
   return el('div', { className: 'mobile-agenda mobile-only' }, [
     el('div', { className: 'screen-head' }, [
-      el('h2', { text: 'Сегодня' }),
-      el('span', { text: dayLabel(today, { weekday: 'short', day: 'numeric', month: 'long' }) }),
+      el('h2', { text: date === today ? 'Сегодня' : 'Ближайшая пара' }),
+      el('span', { text: dayLabel(date, { weekday: 'short', day: 'numeric', month: 'long' }) }),
     ]),
     custom ? el('p', { className: 'agenda-note', text: custom }) : null,
     el('button', {
@@ -1733,22 +1761,22 @@ export function renderHome() {
   // —— Быстрые переходы: таб + необязательный подэкран профиля
   const tiles = [
     { tab: 'schedule', title: 'Расписание', sub: 'Все пары на неделю' },
-    { tab: 'grades', title: 'Журнал', sub: 'Оценки и посещаемость', before: () => {
+    { tab: 'grades', personal: true, title: 'Дневник', sub: 'Оценки и посещаемость', before: () => {
       state.studyMode = 'grades'
       state.gradesMode = 'current'
     } },
     { tab: 'grades', icon: 'hw', title: 'Домашка', sub: 'Что задали', before: () => (state.studyMode = 'hw') },
     {
       tab: 'grades',
-      title: 'Итоговые',
+      title: 'Сессия',
       icon: 'scores',
-      sub: 'Средний балл и прогноз',
+      sub: 'Экзамены и зачёты',
       before: () => {
         state.studyMode = 'grades'
-        state.gradesMode = 'final'
+        state.gradesMode = 'session'
       },
     },
-    { tab: 'teachers', title: 'Справочник', sub: 'Препод или кабинет' },
+    { tab: 'teachers', title: 'Поиск', sub: 'Преподаватель или кабинет' },
     { tab: 'more', more: 'group', title: 'Моя группа', sub: 'Одногруппники и контакты' },
     { tab: 'more', more: 'overrides', title: 'Замены', sub: 'Отмены и переносы' },
     { programs: 'dpo', title: 'Доп. образование', sub: 'Программы и набор' },
@@ -1774,7 +1802,7 @@ export function renderHome() {
               openMoreScreen(t.more)
               return
             }
-            gotoTab(t.tab, { animate: true })
+            gotoTab(t.tab, { animate: true, ownStudy: !!t.personal })
           },
         }, [
           el('span', { className: 'tile-symbol mobile-only' }, [icon(t.icon || t.more || t.programs || t.tab, 22)]),

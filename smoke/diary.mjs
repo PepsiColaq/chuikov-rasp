@@ -5,8 +5,9 @@ import { JSDOM } from 'jsdom'
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
 const fixture = [
-  { subject: 'ГРАЖДАНСКОЕ ПРАВО', attendance: 'present', grade: 4, comment: 'Зачтено' },
-  { subject: 'ГРАЖДАНСКОЕ ПРАВО', attendance: 'present', grade: 5 },
+  { subject: 'ГРАЖДАНСКОЕ ПРАВО', date: '2026-12-10', start: '11:50', attendance: 'present' },
+  { subject: 'ГРАЖДАНСКОЕ ПРАВО', date: '2026-12-10', start: '11:50', attendance: 'present', grade: 4, comment: 'Зачтено' },
+  { subject: 'ГРАЖДАНСКОЕ ПРАВО', date: '2026-12-10', start: '11:50', attendance: 'present', grade: 5 },
   { subject: 'ОБЖ', attendance: 'present', grade: 3 },
   { subject: 'ОБЖ', attendance: 'duty' },
   { subject: 'Литература', attendance: 'sick' },
@@ -44,7 +45,7 @@ for (const reduced of [false, true]) {
     return node
   }
   const tab = n => get('nav.nav > button:nth-child(' + n + ')').click()
-  const session = { role: 'student', groupId, label: 'Демо', codeId: 'st_demo' }
+  const session = { role: 'starosta', groupId, label: 'Демо', codeId: 'st_demo' }
   for (const [k,v] of Object.entries({
     rasp_selected_group_v3: groupId, rasp_schedule_view_v1: 'simple', rasp_schedule_view_picked_v1: '1',
     rasp_db_v4: JSON.stringify(snap), rasp_offline_snap_v1: JSON.stringify(snap), rasp_session_v3: JSON.stringify(session),
@@ -88,11 +89,34 @@ for (const reduced of [false, true]) {
     assert.equal(get('[data-tab="schedule"] .days button.active').dataset.day, '4')
     assert.equal(!!doc.querySelector('[data-tab="schedule"] .day-swap-right'), !reduced)
     tab(3)
+    const chip = day => get('.journal-day-chip[data-day="' + day + '"]')
+    const panel = '.journal-day-content:not(.day-outgoing)'
+    assert.equal(doc.querySelector('.journal-editor .day-swap'), null)
+    for (const day of [1, 2, 4, 2]) {
+      get(panel).getBoundingClientRect = () => ({ width: 360, height: 200, top: 0, left: 0 })
+      const before = Number(get('.journal-day-chip.active').dataset.day)
+      chip(day).click()
+      assert.equal(get('.journal-day-chip.active'), chip(day))
+      assert.equal(get(panel).classList.contains(day > before ? 'day-swap-left' : 'day-swap-right'), !reduced)
+      assert.equal(doc.querySelectorAll('.journal-editor .day-outgoing').length, reduced ? 0 : 1)
+      const current = get(panel)
+      chip(day).click()
+      assert.equal(get(panel), current)
+    }
+    get('.journal-week-arrow:last-child').click()
+    assert.match(get(panel + ' .journal-editor-list-head').textContent, /29.12/)
+    get('.journal-today').click()
+    assert.equal(get('.journal-day-chip.active').dataset.day, '3')
+    assert.match(get(panel + ' .journal-editor-list-head').textContent, /23.12/)
+    await new Promise(resolve => w.setTimeout(resolve, 0))
+    assert.deepEqual(errors, [])
     const calls = w.requests
     assert.equal(get('.diary .score-ring').textContent, '4,00')
     assert.equal(get('.cabinet-card .score-ring').textContent, '4,00')
     assert.equal(get('.cabinet-card .score-warning').textContent, '1')
     get('.subject-head').click()
+    assert.equal(doc.querySelectorAll('.subject-mark-row').length, 1)
+    assert.equal(get('.lesson-badges').textContent, '+54')
     assert.equal(get('.subject-mark-comment').textContent, 'Зачтено')
     get('.diary-switch button:last-child').click()
     assert.equal(get('.diary .score-ring').textContent, '3,75')
@@ -106,6 +130,21 @@ for (const reduced of [false, true]) {
     theme.click()
     assert.notEqual(doc.documentElement.dataset.theme, initial)
     assert.equal(transitions, reduced ? 0 : 1)
+    get('.study-tab:last-child').click()
+    const homework = '.study-panel > .panel:not(.day-outgoing)'
+    const days = get('.study-panel .days')
+    for (const [day, direction] of [[1, 'right'], [2, 'left'], [5, 'left'], [2, 'right']]) {
+      get(homework).getBoundingClientRect = () => ({ width: 360, height: 190, top: 0, left: 0 })
+      get('.study-panel .days [data-day="' + day + '"]').click()
+      assert.equal(get('.study-panel .days'), days)
+      assert.equal(get('.study-panel .days .active').dataset.day, String(day))
+      assert.equal(get(homework).classList.contains('day-swap-' + direction), !reduced)
+      assert.equal(doc.querySelectorAll('.study-panel > .day-outgoing').length, reduced ? 0 : 1)
+    }
+    get('.study-panel .week-nav-btn:last-child').click()
+    assert.equal(doc.querySelector('.study-panel .days .active'), null)
+    get('.study-panel .week-nav-label').click()
+    assert.equal(get('[data-tab="schedule"] .days button.active').dataset.day, '2')
     assert.deepEqual(errors, [])
     console.log('✅ Дневник, профиль, расписание, раскрытие и тема. Уменьшение движения — ' + reduced)
   } finally {
