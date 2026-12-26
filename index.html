@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.supabase.co https://*.workers.dev blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.workers.dev wss://*.workers.dev https://docs.google.com https://drive.google.com https://*.googleusercontent.com; worker-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="X-Content-Type-Options" content="nosniff" />
+    <meta name="theme-color" content="#1b3a5f" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Расписание" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="/chuikov-rasp/manifest.webmanifest?v=15" />
+    <link rel="apple-touch-icon" href="/chuikov-rasp/apple-touch-icon-v15.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/chuikov-rasp/icon-v15-192.png" />
+    <link rel="icon" type="image/svg+xml" href="/chuikov-rasp/favicon.svg?v=15" />
+    <link rel="preload" as="image" href="/chuikov-rasp/college-logo.jpg" />
+    <meta
+      name="description"
+      content="Расписание групп колледжа им. В. И. Чуйкова — неофициальный студенческий ресурс"
+    />
+    <title>Расписание</title>
+    <style>html,body{background:#f7f7f5;min-height:100%;margin:0}:root{--app-max:480px}@media (width>=768px){:root{--app-max:680px}}@media (width>=1024px){:root{--app-max:1080px}}@media (width>=1280px){:root{--app-max:1180px}}#app,html.is-desktop #app{max-width:var(--app-max);box-sizing:border-box;min-height:100dvh;margin:0 auto}#boot-splash{z-index:2000;color:#fff;text-align:center;background:radial-gradient(at 50% 40%,#214cad,#10275c 53%,#08132e 100%);place-content:center;justify-items:center;font-family:Onest Variable,system-ui,sans-serif;transition:opacity .22s ease-out;display:grid;position:fixed;inset:0;overflow:hidden}#boot-splash.is-leaving{opacity:0;pointer-events:none}#boot-splash:before,#boot-splash:after{content:"";pointer-events:none;position:absolute;inset:0}#boot-splash:before{background:linear-gradient(120deg,#0000 30%,#8abbff17 47%,#0000 62%);animation:1.16s ease-out both dawn;inset:-50%}#boot-splash:after{background:repeating-radial-gradient(circle at 50% calc(50% - 45px),#0000 0 42px,#c0dcff15 43px,#0000 44px);animation:1.25s ease-out both ripples;-webkit-mask-image:radial-gradient(circle,#000 0,#0000 75%);mask-image:radial-gradient(circle,#000 0,#0000 75%)}.launch-seal{isolation:isolate;place-items:center;width:124px;height:124px;margin-bottom:22px;animation:.62s cubic-bezier(.16,.88,.25,1.12) both revealSeal;display:grid;position:relative}.launch-seal img{border-radius:50%;width:108px;height:108px;box-shadow:0 8px 36px #07163280,0 0 0 3px #ffffff38}.launch-seal:before{content:"";background:conic-gradient(#0000,#d9eaff 36%,#0000 40% 55%,#ffdb82 90%,#0000);border-radius:50%;animation:1.45s cubic-bezier(.2,.8,.2,1) both orbit;position:absolute;inset:0;-webkit-mask-image:radial-gradient(closest-side,#0000 96%,#000 97%);mask-image:radial-gradient(closest-side,#0000 96%,#000 97%)}#boot-splash strong{letter-spacing:-.04em;font-size:30px;font-weight:720;line-height:1.15}#boot-splash span{color:#d3e2ff;margin-top:8px;font-size:14px}#boot-splash strong,#boot-splash span{animation:.48s ease-out .13s both rise}#boot-splash span{animation-delay:.2s}@keyframes revealSeal{0%{opacity:0;transform:scale(.74)}}@keyframes rise{0%{opacity:0;transform:translateY(9px)}}@keyframes orbit{0%{transform:rotate(-210deg)}}@keyframes dawn{0%{transform:translate(-80%)}to{transform:translate(70%)}}@keyframes ripples{0%{opacity:0;transform:scale(.68)}to{transform:scale(1.06)}}@media (prefers-reduced-motion:reduce){#boot-splash,#boot-splash *,#boot-splash:before,#boot-splash:after,.launch-seal:before{transition:none;animation:none!important}}html.boot-skip-splash #boot-splash{display:none!important}html.boot-skip-splash,html.boot-skip-splash body{background:#f7f7f5}html[data-theme=dark].boot-skip-splash,html[data-theme=dark].boot-skip-splash body{background:#12151a}</style>
+    <!-- Синхронно ДО body: решает мигание заставки при обновлении -->
+    <script src="/chuikov-rasp/boot-gate.js?v=184"></script>
+    <script type="module" crossorigin src="/chuikov-rasp/assets/index-NZ0s4Mur.js"></script>
+    <link rel="stylesheet" crossorigin href="/chuikov-rasp/assets/index-ksBjZDGo.css">
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="boot-splash" role="status" aria-live="polite">
+      <div class="launch-seal"><img src="/chuikov-rasp/college-logo.jpg" fetchpriority="high" width="108" height="108" alt="" /></div>
+      <strong>Расписание</strong>
+      <span>Колледж им. В. И. Чуйкова</span>
+    </div>
+    <script src="/chuikov-rasp/boot-fallback.js?v=184"></script>
+  </body>
+</html>
