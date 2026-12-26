@@ -18,6 +18,7 @@ import { el } from '../lib/security.js'
 import { getGroup, getLessons, getSession, lessonsForDate } from '../lib/store.js'
 import { canWriteHomeworkGroup, resolveHomeworkEditor, studyGroupTarget } from '../lib/journal.js'
 import { renderGradesTab } from '../journal-ui.js'
+import { renderTeacherStudy } from '../screens/teachers.js'
 import { hub } from './hub.js'
 import { syncScheduleViewToggle } from './view-toggle.js'
 
@@ -235,6 +236,7 @@ export function renderTabBody(tabId, group, opts = {}) {
 
 /** Вкладка «Учёба»: журнал с оценками и домашка — переключатель в шапке вкладки. */
 export function renderStudyTab() {
+  if (getSession()?.role === 'teacher') return renderTeacherStudy()
   const wrap = el('div', { className: 'panel study-panel' })
   const target = studyGroupTarget(getSession(), state.groupId)
   const ownGroup = target !== state.groupId ? getGroup(target) : null

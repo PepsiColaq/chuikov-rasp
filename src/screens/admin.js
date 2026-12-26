@@ -20,6 +20,7 @@ import { readXlsx, readXlsxAllSheets } from '../lib/xlsx.js'
 import { addAdmin, curatorCreate, curatorRevoke, curatorsList, listAdmins, newStudentCode, revokeAdmin } from '../lib/journal.js'
 import { privacyParagraphs, termsParagraphs } from '../lib/legal.js'
 import { hub } from '../app/hub.js'
+import { renderTeacherAdmin } from './teachers.js'
 import { swapKeepScroll } from '../lib/dom-stable.js'
 
 // Эти функции живут в main.js — зовём их через мост, а не импортом (иначе цикл).
@@ -2280,6 +2281,7 @@ export function renderAdminPanel() {
   }))
 
   // —— Группы (спойлер)
+  box.append(wrapAdminAcc('teachers', 'Преподаватели', renderTeacherAdmin))
   box.append(wrapAdminAcc('groups', 'Группы', () => {
   const groupsSec = el('div', {})
   const name = el('input', { maxlength: '48', placeholder: '0902-ПД1' })

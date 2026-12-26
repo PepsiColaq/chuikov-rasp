@@ -1,5 +1,5 @@
 /* Offline shell — bump CACHE to drop stale HTML/JS */
-const CACHE = 'rasp-shell-v216'
+const CACHE = 'rasp-shell-v219'
 const SCOPE_PATH = '/chuikov-rasp/'
 
 function assetUrlsFromHtml(html) {
@@ -54,6 +54,11 @@ async function commitShell(cache, html) {
       const critical = isCriticalAsset(path)
       if (critical) need += 1
       try {
+        // Fingerprinted assets already in this shell do not need a second download.
+        if (path.includes('/assets/') && await cache.match(path)) {
+          if (critical) ok += 1
+          return
+        }
         const r = await fetchWithTimeout(path, 8000, { cache: 'no-store' })
         if (r && r.ok) {
           await cache.put(path, r.clone())
@@ -168,7 +173,7 @@ self.addEventListener('activate', (event) => {
       // Старые кэши не трогаем, пока новый shell+JS не готов
       if (await shellReady(cache)) {
         const keys = await caches.keys()
-        await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
+        await Promise.all(keys.filter((k) => k !== CACHE && String(k).startsWith('rasp-shell-')).map((k) => caches.delete(k)))
       }
       await self.clients.claim()
     })(),
@@ -191,27 +196,30 @@ self.addEventListener('fetch', (event) => {
     url.pathname.endsWith('/index.html')
 
   if (isNav) {
-    event.respondWith(
-      (async () => {
-        const cache = await caches.open(CACHE)
-        const cached = await matchHtml()
-
-        const networkUpdate = fetchWithTimeout(SCOPE_PATH, 10000, { cache: 'no-store' })
-          .then(async (fresh) => {
-            if (fresh && fresh.ok) {
-              const html = await fresh.clone().text()
+    // Hold the worker alive while a cached navigation refreshes in the background.
+    // Mobile browsers may otherwise stop it immediately after returning the cache.
+    const work = (async () => {
+      const cache = await caches.open(CACHE)
+      const cached = await matchHtml()
+      const networkUpdate = fetchWithTimeout(SCOPE_PATH, 10000, { cache: 'no-store' })
+        .then(async (fresh) => {
+          if (fresh && fresh.ok) {
+            const html = await fresh.clone().text()
+            const current = await cache.match(SCOPE_PATH)
+            if (!current || await current.clone().text() !== html || !(await shellReady(cache))) {
               await commitShell(cache, html)
             }
-            return fresh
-          })
-          .catch(() => null)
-
-        // Всегда отдаём кэш сразу — иначе Android ~4с держит иконку ярлыка
-        if (cached) {
-          networkUpdate.catch(() => {})
-          return cached
-        }
-
+          }
+          return fresh
+        })
+        .catch(() => null)
+      return { cached, networkUpdate }
+    })()
+    event.waitUntil(work.then(({ networkUpdate }) => networkUpdate).catch(() => {}))
+    event.respondWith(
+      (async () => {
+        const { cached, networkUpdate } = await work
+        if (cached) return cached
         const raced = await Promise.race([
           networkUpdate,
           new Promise((resolve) => setTimeout(() => resolve(null), 8000)),

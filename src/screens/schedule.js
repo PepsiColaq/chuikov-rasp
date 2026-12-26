@@ -7,6 +7,7 @@
 // через мост app/hub.js — иначе получился бы циклический импорт.
 
 import { icon, subjectLabel, mobileLayout } from '../lib/mobile-ui.js'
+import { avatarImage } from '../lib/avatar.js'
 import { dayLabel, selectScheduleDate } from '../lib/time.js'
 import { WEEK_MAX, setScheduleView, state } from '../lib/app-state.js'
 import { clockNow } from '../lib/clock.js'
@@ -1956,13 +1957,7 @@ export function renderHwToggleAvatar(h) {
   const ava = (h.authorAvatarUrl || '').trim()
   const letter = label.charAt(0).toUpperCase() || '?'
   if (ava) {
-    return el('img', {
-      className: 'hw-mini-ava',
-      src: ava,
-      alt: '',
-      loading: 'lazy',
-      referrerpolicy: 'no-referrer',
-    })
+    return avatarImage(ava, { className: 'hw-mini-ava' }, () => el('span', { className: 'hw-mini-letter', text: letter }))
   }
   return el('span', { className: 'hw-mini-letter', text: letter })
 }
@@ -1976,13 +1971,7 @@ export function renderAuthorChip(h) {
   const ava = (h?.authorAvatarUrl || '').trim()
   return el('div', { className: 'hw-author' }, [
     ava
-      ? el('img', {
-          className: 'hw-author-ava',
-          src: ava,
-          alt: '',
-          loading: 'lazy',
-          referrerpolicy: 'no-referrer',
-        })
+      ? avatarImage(ava, { className: 'hw-author-ava' }, () => el('span', { className: 'hw-author-letter', text: letter }))
       : el('span', { className: 'hw-author-letter', text: letter }),
     el('span', { className: 'hw-author-name', text: label }),
   ])

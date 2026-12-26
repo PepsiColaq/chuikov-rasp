@@ -995,6 +995,7 @@ export function renderStudentsScreen(opts = {}) {
   let busy = false
   let loading = true
   let error = ''
+  let loadEpoch = 0
 
   const box = el('div', { className: 'journal-codes-screen students-screen' })
   const list = el('div', { className: 'students-list' })
@@ -1049,17 +1050,24 @@ export function renderStudentsScreen(opts = {}) {
   }
 
   const load = async () => {
+    const epoch = ++loadEpoch
+    const requestedGroup = groupId
     loading = true
     error = ''
     paint()
     try {
-      students = await listStudents(groupId)
+      const rows = await listStudents(requestedGroup)
+      if (epoch !== loadEpoch || groupId !== requestedGroup) return
+      students = rows
     } catch (err) {
+      if (epoch !== loadEpoch || groupId !== requestedGroup) return
       students = []
       error = err?.message || 'Не удалось загрузить список'
     } finally {
-      loading = false
-      paint()
+      if (epoch === loadEpoch && groupId === requestedGroup) {
+        loading = false
+        paint()
+      }
     }
   }
 
@@ -1080,15 +1088,12 @@ export function renderStudentsScreen(opts = {}) {
       return
     }
     if (error) {
-      list.append(
-        el('p', {
-          className: 'journal-error',
-          text:
-            /stude/i.test(error)
-              ? 'Нет таблицы студентов — выполни supabase/journal.sql в Supabase.'
-              : error,
-        }),
-      )
+      list.append(el('div', { className: 'card students-load-error' }, [
+        el('strong', { text: 'Не удалось загрузить список студентов' }),
+        el('p', { className: 'journal-error', text: error }),
+        el('button', { type: 'button', className: 'btn secondary students-retry', text: 'Повторить попытку', onClick: () => { void load() } }),
+      ]))
+      return
     }
     if (!canManageRoles(groupId) && opts.onOpenStaff) {
       list.append(el('button', {

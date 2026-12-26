@@ -374,6 +374,8 @@ export async function staffList(groupId) {
   const payload = data || {}
   return {
     me: String(payload.me || 'student'),
+    canAssignStarosta: payload.canAssignStarosta === true,
+    starostaGrantRemaining: payload.starostaGrantRemaining ?? null,
     students: Array.isArray(payload.students) ? payload.students : [],
     deputyLimit: Number(payload.deputyLimit || 4),
     deputies: Array.isArray(payload.deputies) ? payload.deputies : [],
@@ -397,6 +399,8 @@ export async function staffSet(groupId, studentId, kind, on = true) {
   const payload = data || {}
   return {
     me: String(payload.me || 'student'),
+    canAssignStarosta: payload.canAssignStarosta === true,
+    starostaGrantRemaining: payload.starostaGrantRemaining ?? null,
     students: Array.isArray(payload.students) ? payload.students : [],
     deputyLimit: Number(payload.deputyLimit || 4),
     deputies: Array.isArray(payload.deputies) ? payload.deputies : [],
@@ -409,7 +413,8 @@ export async function staffSet(groupId, studentId, kind, on = true) {
 /** Поставить роль студенту: 'student' | 'starosta' | 'teacher'. */
 export async function setStudentRole(studentId, role, groupId) {
   const session = getSession()
-  if (!canManageRoles(groupId, session)) throw new Error('Основные роли меняет куратор или администратор.')
+  if (!canManageRoles(groupId, session) && role !== 'starosta') throw new Error('Основные роли меняет куратор или администратор.')
+  if (role === 'starosta' && !canManageRoles(groupId, session) && accountGroup(session, groupId) !== groupId) throw new Error('Открой свою группу.')
   return rpc('rasp_set_student_role', {
     p_token: session?.token,
     p_student_id: studentId,

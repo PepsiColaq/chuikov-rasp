@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { hedgedRead, isReadOnlyRequest } from './transport.js'
 
 const PROXY = (import.meta.env.VITE_SUPABASE_PROXY_URL || import.meta.env.VITE_SUPABASE_URL || '')
   .replace(/\/$/, '')
@@ -137,46 +138,15 @@ export async function checkConnectivity() {
   return rows
 }
 
-/** Чтение (GET/HEAD): пока хост неизвестен — гонка; потом быстрый первый с откатом. */
-async function raceRead(targets, init) {
-  if (preferred || targets.length < 2) {
-    let lastErr = null
-    for (const t of targets) {
-      try {
-        const resp = await oneFetch(t.href, init, FIRST_MS)
-        preferred = t.kind
-        return resp
-      } catch (e) {
-        lastErr = e
-        if (!isNetworkFail(e)) throw e
-      }
-    }
-    throw lastErr || new Error('Нет связи с сервером')
-  }
-  // Хост ещё не выбран (старт приложения или смена сети): оба сразу.
-  const attempts = targets.map((t) =>
-    oneFetch(t.href, init, FETCH_MS).then((resp) => {
-      preferred = t.kind
-      return resp
-    }),
-  )
-  try {
-    return await Promise.any(attempts)
-  } catch (e) {
-    const reasons = e?.errors || []
-    const net = reasons.find((x) => !isNetworkFail(x))
-    throw net || reasons[0] || e
-  }
-}
-
 /** REST/Storage: пробуем direct и proxy, запоминаем рабочий */
 async function smartFetch(input, init = {}) {
   const targets = hostsFor(input)
   if (!targets.length) throw new Error('Нет URL Supabase')
 
-  const method = String(init?.method || 'GET').toUpperCase()
-  // Запись (RPC, POST/PATCH) — только последовательно: иначе можно записать дважды.
-  if (method === 'GET' || method === 'HEAD') return raceRead(targets, init)
+  const method = String(init?.method || input?.method || 'GET').toUpperCase()
+  // Parallel fallback only for GET/HEAD and explicitly read-only RPCs.
+  const pathname = new URL(typeof input === 'string' ? input : input.url).pathname
+  if (isReadOnlyRequest(method, pathname)) return hedgedRead(targets, init, oneFetch, kind => { preferred = kind }, {delay: preferred ? 1500 : 0, timeout: FETCH_MS})
 
   let lastErr = null
   for (let i = 0; i < targets.length; i++) {
@@ -247,7 +217,7 @@ export function storageUrlCandidates(url) {
     }
     const isStorageObject = u.pathname.includes('/storage/v1/object/')
     if (isStorageObject) {
-      if (preferred === 'proxy') {
+      if (preferred !== 'direct') {
         add(PROXY)
         add(DIRECT)
       } else {

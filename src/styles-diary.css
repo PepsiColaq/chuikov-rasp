@@ -382,3 +382,34 @@ html[data-theme='dark'] .journal-day-chip.active { color:#12151a; }
 .study-group-membership { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--bg); border: 1px solid var(--line); padding: 12px; border-radius: 13px; text-align: left; }
 .study-group-membership strong { color: var(--ink); font-size: 16px; }
 .study-group-gate .btn { min-height: 44px; margin: 0; width: 100%; }
+
+.students-load-error { padding: 14px; display: grid; gap: 8px; }
+.students-load-error .journal-error { margin: 0; }
+.students-retry { min-height: 44px; margin: 0; }
+
+.login-code-head { justify-content: flex-end; }
+
+.teacher-admin,.teacher-admin-list,.teacher-admin-form,.teacher-study,.teacher-study-body,.teacher-date,.teacher-grade-tools,.teacher-student { display:grid;gap:12px;min-width:0; }
+.teacher-admin-form,.teacher-issued,.teacher-admin-card,.teacher-date,.teacher-grade-tools,.teacher-student,.teacher-journal-head { padding:14px; }
+.teacher-admin-form input,.teacher-issued input,.teacher-date input,.teacher-grade-tools input,.teacher-grade-tools select,.teacher-admin details select { width:100%;min-width:0;border:1px solid var(--line);border-radius:11px;background:var(--surface);padding:10px;color:var(--ink);font:inherit;box-sizing:border-box; }
+.teacher-admin-card { display:grid;gap:10px; }
+.teacher-admin-head,.teacher-lesson-button { display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;width:100%;color:var(--ink); }
+.teacher-admin-head { border:0;background:transparent;padding:0; }
+.teacher-admin-head>div,.teacher-lesson-button>div,.teacher-scope-row>div { display:grid;gap:4px;min-width:0;overflow-wrap:anywhere; }
+.teacher-admin-head strong,.teacher-lesson-button strong { font-size:15px; }
+.teacher-admin-head .muted,.teacher-scope-row .muted,.teacher-lesson-button .muted { font-size:12px; }
+.teacher-code-active { color:var(--ok);font-size:12px;white-space:nowrap; }
+.teacher-admin details { display:grid;gap:8px; }
+.teacher-admin details[open]>*+* { margin-top:8px; }
+.teacher-scope-row { display:flex;align-items:center;gap:8px;justify-content:space-between;border-top:1px solid var(--line);padding:8px 0; }
+.teacher-scope-row .btn { flex:0 0 auto;min-height:36px;font-size:12px;padding:7px; }
+.teacher-issued { display:grid;gap:8px; }
+.teacher-date h3,.teacher-journal-head h3 { margin:0; }
+.teacher-date p,.teacher-journal-head p { margin:4px 0 0; }
+.teacher-lesson-button { padding:14px;min-height:64px; }
+.teacher-attendance,.teacher-existing-grades,.teacher-grade-buttons { display:flex;gap:6px;flex-wrap:wrap; }
+.teacher-attendance .chip { font-size:12px;min-height:34px; }
+.teacher-grade-buttons .btn { flex:1;min-width:50px;min-height:44px;margin:0;font-weight:700; }
+.teacher-grade-pill { border-radius:9px;padding:5px 8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px; }
+.teacher-grade-delete { border:0;background:transparent;color:inherit;font-size:20px;cursor:pointer;padding:0 4px; }
+.teacher-student>strong { font-size:16px; }

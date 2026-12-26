@@ -5,6 +5,7 @@
 // сохранение прокрутки внутри панели.
 
 import { icon } from '../lib/mobile-ui.js'
+import { avatarImage } from '../lib/avatar.js'
 import { SELECTED_GROUP_KEY, toggleTheme, state } from '../lib/app-state.js'
 import { applyAutoSessionView } from './auto-session-view.js'
 import { getPagerTrack, pagerIndex, pagerSnapToIndex, pagerWidth, paneTabId, renderTabBody, resetWindowScroll, softUpdateNav } from './pager.js'
@@ -353,7 +354,7 @@ export function renderTop(group) {
         onClick: () => switchTab('more', { animate: true }),
       }, [
         session.avatarUrl
-          ? el('img', { src: session.avatarUrl, alt: '', referrerpolicy: 'no-referrer' })
+          ? avatarImage(session.avatarUrl, {}, () => icon('more'))
           : icon('more'),
       ])
     : null

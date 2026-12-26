@@ -7,6 +7,7 @@
 import { SELECTED_GROUP_KEY, applyTheme, state, toggleTheme } from '../lib/app-state.js'
 import { renderAdminFreeRooms, renderAdminPanel, renderLegalDoc, renderOverridesTab } from './admin.js'
 import { icon, mobileLayout } from '../lib/mobile-ui.js'
+import { avatarImage } from '../lib/avatar.js'
 import { wireNavDrag } from '../app/button-gestures.js'
 import { getPersonalSnowEnabled, personalSnowStatus, setPersonalSnowEnabled } from '../app/winter-snow.js'
 import { GARLAND_MODES, getGarlandMode, setGarlandMode } from '../app/winter-garland.js'
@@ -500,7 +501,8 @@ export function paintStaffCard(host, students, groupId) {
   }
 
   const build = (data) => {
-    const canEdit = ['admin', 'curator', 'starosta', 'deputy'].includes(data.me)
+    const canAssignStarosta = data.canAssignStarosta === true || ['admin','curator'].includes(data.me)
+    const canEdit = ['admin', 'curator', 'starosta', 'deputy'].includes(data.me) || canAssignStarosta
     const roster = data.students?.length ? data.students : students
     const canSetDeputy = ['admin', 'curator', 'starosta'].includes(data.me)
     const canChangeRole = canManageRoles(groupId) && ['admin', 'curator'].includes(data.me)
@@ -517,6 +519,7 @@ export function paintStaffCard(host, students, groupId) {
     const meDeputyCount = deputies.length
     const limit = data.deputyLimit || 4
     const canSetNews = ['admin', 'curator', 'starosta', 'deputy'].includes(data.me)
+    const canSetHw = canSetNews
 
     const apply = async (studentId, kind, on) => {
       try {
@@ -586,7 +589,7 @@ export function paintStaffCard(host, students, groupId) {
     // Назначение: выпадающий список свободных студентов + выбор роли.
     const free = roster.filter((st) => {
       const id = String(st.id)
-      return (st.role || 'student') === 'student' && !deputyIds.has(id) && !st.isMe && !st.isme && id !== String(getSession()?.codeId)
+      return (st.role || 'student') === 'student' && (!deputyIds.has(id) || canAssignStarosta) && !st.isMe && !st.isme && id !== String(getSession()?.codeId)
     })
     const picker = el(
       'select',
@@ -606,6 +609,11 @@ export function paintStaffCard(host, students, groupId) {
         showToast('Сначала выбери студента', true)
         return
       }
+      if (kind === 'starosta') {
+        if (confirm('Назначить старостой «' + picker.selectedOptions[0].textContent + '»? Действующие старосты сохранят свои роли.' + (data.starostaGrantRemaining === 1 ? ' Это одноразовое разрешение.' : ''))) void changeRole(id,'starosta')
+        return
+      }
+      if (kind === 'deputy' && deputyIds.has(id)) { showToast('Этот студент уже зам'); return }
       if ((kind === 'hw' && hwIds.has(id)) || (kind === 'news' && newsIds.has(id))) {
         showToast('Эти права уже выданы')
         return
@@ -617,6 +625,7 @@ export function paintStaffCard(host, students, groupId) {
     const assignBox = el('div', { className: 'staff-assign' }, [
       picker,
       el('div', { className: 'staff-assign-actions' }, [
+        canAssignStarosta ? el('button',{type:'button',className:'staff-btn',text:data.starostaGrantRemaining === 1 ? 'Назначить старосту · 1 раз' : 'Назначить старосту',onClick:()=>give('starosta')}) : null,
         canSetDeputy
           ? el('button', {
               type: 'button',
@@ -626,12 +635,12 @@ export function paintStaffCard(host, students, groupId) {
               onClick: () => give('deputy'),
             })
           : null,
-        el('button', {
+        canSetHw ? el('button', {
           type: 'button',
           className: 'staff-btn is-hw',
           text: 'Разрешить писать ДЗ',
           onClick: () => give('hw'),
-        }),
+        }) : null,
         canSetNews
           ? el('button', {
               type: 'button',
@@ -669,7 +678,7 @@ export function paintStaffCard(host, students, groupId) {
           }),
         )
       }
-      if (hwIds.has(id)) {
+      if (canSetHw && hwIds.has(id)) {
         btns.push(
           el('button', {
             type: 'button',
@@ -679,7 +688,7 @@ export function paintStaffCard(host, students, groupId) {
           }),
         )
       }
-      if (newsIds.has(id)) {
+      if (canSetNews && newsIds.has(id)) {
         btns.push(
           el('button', {
             type: 'button',
@@ -699,7 +708,7 @@ export function paintStaffCard(host, students, groupId) {
       ]),
       el('p', {
         className: 'muted staff-hint',
-        text: canSetDeputy
+        text: data.starostaGrantRemaining === 1 ? 'Можно один раз назначить старостой другого студента своей группы. Действующие роли сохранятся.' : canSetDeputy
           ? 'Зам старосты ведёт журнал и построение. Писать ДЗ можно разрешить любому — без ограничения.'
           : 'Ты зам старосты: ведёшь журнал и построение, можешь разрешать писать ДЗ.',
       }),
@@ -716,7 +725,7 @@ export function paintStaffCard(host, students, groupId) {
               : null
           }))
         : null,
-      free.length ? assignBox : el('p', { className: 'muted', text: 'Свободных студентов для назначения пока нет.' }),
+      free.length ? assignBox : el('p', { className: 'muted', text: canAssignStarosta ? 'Сначала добавьте другого студента в состав группы.' : 'Свободных студентов для назначения пока нет.' }),
     ].filter(Boolean))
   }
 
@@ -910,7 +919,7 @@ function sessionHasLessons() {
 export function renderMoreV2() {
   const group = getGroup(state.groupId)
   const session = getSession()
-  const membership = session?.groupId ? getGroup(session.groupId) : null
+  const membership = session?.groupId && session.role !== 'teacher' ? getGroup(session.groupId) : null
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark'
   const panel = el('div', { className: 'panel more-v2' }, [])
 
@@ -935,16 +944,11 @@ export function renderMoreV2() {
           ? 'Куратор'
           : session.role === 'student'
             ? 'Студент'
-            : customRole || (session.role === 'starosta' ? 'Староста' : 'Редактор')
+            : session.role === 'teacher' ? 'Преподаватель' : customRole || (session.role === 'starosta' ? 'Староста' : 'Редактор')
     const avaUrl = PROFILE_AVATARS ? (session.avatarUrl || '').trim() : ''
     const avatarNode = avaUrl
       ? el('div', { className: 'more-avatar more-avatar-photo' }, [
-          el('img', {
-            src: avaUrl,
-            alt: '',
-            loading: 'lazy',
-            referrerpolicy: 'no-referrer',
-          }),
+          avatarImage(avaUrl, {}, () => el('span', { text: letter })),
         ])
       : el('div', { className: 'more-avatar', text: letter })
     panel.append(
@@ -957,7 +961,7 @@ export function renderMoreV2() {
               el('span', { className: 'more-role-badge', text: roleText }),
               membership ? el('span', { className: 'more-profile-group', text: membership.name }) : null,
             ]),
-            renderProfileAvatarControls(session),
+            session.role === 'teacher' ? null : renderProfileAvatarControls(session),
           ]),
         ]),
       ]),
@@ -985,7 +989,7 @@ export function renderMoreV2() {
       sub: group ? `Сейчас: ${group.name}` : 'Выбрать группу',
       onClick: () => openGroupPicker(),
     }),
-    session && accountGroup(session, state.groupId)
+    session && session.role !== 'teacher' && accountGroup(session, state.groupId)
       ? moreSettingsRow({
           icon: 'group',
           title: 'Моя группа',
@@ -1126,6 +1130,7 @@ export function renderMoreV2() {
       autocomplete: 'current-password',
       maxlength: '64',
       placeholder: 'Введите код авторизации',
+      'aria-label': 'Код доступа',
       required: true,
       id: 'more-login-code',
       value: state.loginCodeDraft || '',
@@ -1169,11 +1174,10 @@ export function renderMoreV2() {
           ? 'С этого устройства сайт закрыт (бан).'
           : state.loginNeedWho
             ? 'Напиши фамилию — так поймём, чей это код.'
-            : 'Код выдаёт админ.',
+            : 'Код выдаёт админ. Напишите в поддержку, если вы командир или зам.',
       }),
       el('div', { className: 'field' }, [
-        el('div', { className: 'field-head' }, [
-          el('label', { text: 'Код доступа' }),
+        el('div', { className: 'field-head login-code-head' }, [
           revealBtn,
         ]),
         code,
@@ -1195,7 +1199,7 @@ export function renderMoreV2() {
           state.groupId = s.groupId
           localStorage.setItem(SELECTED_GROUP_KEY, s.groupId)
         }
-        state.tab = 'schedule'
+        state.tab = s.role === 'teacher' ? 'grades' : 'schedule'
         state.highlightLogin = false
         state.loginNeedWho = false
         state.loginCodeDraft = ''
@@ -1404,6 +1408,7 @@ export function renderMoreClassic() {
       autocomplete: 'current-password',
       maxlength: '64',
       placeholder: 'Введите код авторизации',
+      'aria-label': 'Код доступа',
       required: true,
       id: 'more-login-code',
       value: state.loginCodeDraft || '',
@@ -1446,11 +1451,10 @@ export function renderMoreClassic() {
           ? 'С этого устройства сайт закрыт (бан).'
           : state.loginNeedWho
             ? 'Напиши фамилию — так поймём, чей это код.'
-            : 'Код выдаёт админ.',
+            : 'Код выдаёт админ. Напишите в поддержку, если вы командир или зам.',
       }),
       el('div', { className: 'field' }, [
-        el('div', { className: 'field-head' }, [
-          el('label', { text: 'Код доступа' }),
+        el('div', { className: 'field-head login-code-head' }, [
           revealBtn,
         ]),
         code,
@@ -1472,7 +1476,7 @@ export function renderMoreClassic() {
           state.groupId = s.groupId
           localStorage.setItem(SELECTED_GROUP_KEY, s.groupId)
         }
-        state.tab = 'schedule'
+        state.tab = s.role === 'teacher' ? 'grades' : 'schedule'
         state.highlightLogin = false
         state.loginNeedWho = false
         state.loginCodeDraft = ''
