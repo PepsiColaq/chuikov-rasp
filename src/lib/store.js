@@ -1161,12 +1161,13 @@ export async function deleteSessionBatch(batchId) {
 }
 
 /** Перечитать сессионные пары с сервера (после импорта или в фоне). */
-export async function refreshSessionLessons() {
+export async function refreshSessionLessons({strict = false} = {}) {
   if (!supabaseConfigured || !supabase || !db) return 0
   const { data, error } = await supabase
     .from('session_lessons')
     .select('id,group_id,on_date,start_time,end_time,subject,teacher,room,kind,remote,batch_id')
     .order('on_date', { ascending: true })
+  if (error && strict) throw error
   if (error) return db.sessionLessons?.length || 0
   db.sessionLessons = (data || []).map(mapSessionRow)
   saveOfflineSnap(db)
@@ -1892,7 +1893,7 @@ export async function refreshDeviceBanStatus() {
 }
 
 /** Сервер сказал, что сессии больше нет (код отозван / бан) — чистим локально. */
-export async function validateRemoteSession() {
+export async function validateRemoteSession({ strict = false } = {}) {
   const s = getSession()
   if (!s?.token || !supabaseConfigured) return s
   if (networkLooksOffline()) return s
@@ -1905,6 +1906,8 @@ export async function validateRemoteSession() {
       8000,
       'проверки сессии',
     )
+    if (getSession()?.token !== s.token) return getSession()
+    if (error && strict) throw error
     if (error) return s
     let payload = data
     if (typeof payload === 'string') {
@@ -1971,7 +1974,8 @@ export async function validateRemoteSession() {
     }
     writeSession(next)
     return next
-  } catch {
+  } catch (error) {
+    if (strict) throw error
     return s
   }
 }
@@ -4062,10 +4066,11 @@ export function getClosedMessage() {
 }
 
 /** Подтянуть флаг «сайт включён» и настройки без полной перезагрузки данных. */
-export async function refreshSiteGate() {
+export async function refreshSiteGate({strict = false} = {}) {
   if (!supabaseConfigured || !supabase) return isSiteEnabled()
   try {
     const { data, error } = await withTimeout(supabase.rpc('rasp_public_meta'), 8000, 'статуса сайта')
+    if (error && strict) throw error
     if (error) {
       // Сеть моргнула — НЕ переключаем статус (иначе мигает «сайт выключен»).
       return isSiteEnabled()
@@ -4082,7 +4087,8 @@ export async function refreshSiteGate() {
     Object.assign(db, settingsFromMeta(meta, db))
     saveOfflineSnap(db)
     return db.siteEnabled !== false
-  } catch {
+  } catch (error) {
+    if (strict) throw error
     return isSiteEnabled()
   }
 }

@@ -68,6 +68,7 @@ export function getScheduleNowStatus(groupId, dateStr, lessons) {
     active.push({ lesson, view, start, end })
   }
   if (!active.length) return null
+  active.sort((a, b) => a.start - b.start)
   const now = nowMinutesOfDay()
   const current = active.find((x) => now >= x.start && now < x.end)
   if (current) {
@@ -75,6 +76,7 @@ export function getScheduleNowStatus(groupId, dateStr, lessons) {
     const elapsed = Math.max(0, now - current.start)
     return {
       kind: 'now',
+      targetMinute: current.end,
       lesson: current.lesson,
       view: current.view,
       minsLeft: Math.max(1, current.end - now),
@@ -85,6 +87,8 @@ export function getScheduleNowStatus(groupId, dateStr, lessons) {
   if (upcoming) {
     return {
       kind: 'next',
+      targetMinute: upcoming.start,
+      onBreak: active.some(x => x.end <= now),
       lesson: upcoming.lesson,
       view: upcoming.view,
       minsUntil: Math.max(1, upcoming.start - now),

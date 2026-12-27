@@ -18,7 +18,7 @@ import { hub } from '../app/hub.js'
 const canEdit = (...args) => hub.canEdit(...args)
 const gotoTab = (...args) => hub.gotoTab(...args)
 const hhmmToMinutes = (...args) => hub.hhmmToMinutes(...args)
-const humanMins = (...args) => hub.humanMins(...args)
+import { clockNow } from '../lib/clock.js'
 const nowMinutesOfDay = (...args) => hub.nowMinutesOfDay(...args)
 const openGroupPicker = (...args) => hub.openGroupPicker(...args)
 const openMoreScreen = (...args) => hub.openMoreScreen(...args)
@@ -1516,6 +1516,27 @@ function openLessonDay(date) {
   if (pane) pane.scrollTop = 0
 }
 
+function tick(node, now) {
+  const remaining = Math.max(0, node.dataset.until * 60 - (now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()))
+  const pad = n => String(n).padStart(2, '0')
+  const h = Math.floor(remaining / 3600)
+  const value = node.dataset.prefix + (h ? h + ':' : '') + pad(Math.floor(remaining / 60) % 60) + ':' + pad(remaining % 60)
+  if (node.textContent !== value) node.textContent = value
+}
+
+function countdown(status, className = '') {
+  const node = el('strong', { className: 'class-countdown ' + className, role: 'timer' })
+  node.dataset.until = status.targetMinute
+  node.dataset.prefix = status.kind === 'now' ? 'Осталось ' : status.onBreak ? 'Перемена · ' : 'Через '
+  tick(node, clockNow())
+  return node
+}
+
+export function tickCountdowns() {
+  const now = clockNow()
+  document.querySelectorAll('.class-countdown').forEach(node => tick(node, now))
+}
+
 export function mobileAgenda(group) {
   const today = todayISO()
   const status = getScheduleNowStatus(group.id, today, lessonsForDate(group.id, today))
@@ -1527,8 +1548,7 @@ export function mobileAgenda(group) {
   const view = item?.view
   const label = date !== today ? dayLabel(date) : live ? 'Сейчас' : lesson ? 'Дальше' : 'Сегодня'
   const kind = lesson?.kind || (lesson?.session ? 'Сессия' : 'Пара')
-  const timer = live ? 'Ещё ' + humanMins(status.minsLeft)
-    : status?.kind === 'next' ? 'Через ' + humanMins(status.minsUntil) : ''
+  const timer = status?.targetMinute ? countdown(status) : null
   const room = lesson?.remote ? 'Онлайн' : (view?.effectiveRoom ? 'Ауд. ' + view.effectiveRoom : '')
   const title = lesson ? view.effectiveSubject : (status?.kind === 'done' ? 'Пары закончились' : 'Сегодня без пар')
   return el('div', { className: 'mobile-agenda mobile-only' }, [
@@ -1550,7 +1570,7 @@ export function mobileAgenda(group) {
         room ? [icon('room', 17), room] : null,
       ]) : el('span', { text: 'Открыть расписание' }),
       timer || lesson?.teacher ? el('span', { className: 'agenda-foot' }, [
-        el('span', { text: lesson?.teacher || '' }), el('strong', { text: timer }),
+        el('span', { text: lesson?.teacher || '' }), timer,
       ]) : null,
       live ? el('span', { className: 'agenda-progress' }, [
         el('span', { style: 'width:' + Math.round(100 * status.progress) + '%' }),
@@ -1596,12 +1616,7 @@ export function renderHomeNow(status, group) {
     }),
     el('h3', { className: 'home-now-title', text: subject }),
     el('p', { className: 'home-now-meta muted', text: meta }),
-    el('p', {
-      className: 'home-now-timer',
-      text: isNow
-        ? `осталось ${humanMins(status.minsLeft)}`
-        : `через ${humanMins(status.minsUntil)}`,
-    }),
+    countdown(status, 'home-now-timer'),
     el('button', {
       type: 'button',
       className: 'btn secondary home-now-btn',

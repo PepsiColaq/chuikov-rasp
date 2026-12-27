@@ -1,3 +1,4 @@
+import { alertRow } from '../features/notifications.js'
 import { trackGroupSelection } from '../lib/store.js'
 // Экран «Профиль»: кабинет, состав группы, коды, контакты, замены
 // и мелкие настройки (тема, установка, выход).
@@ -504,7 +505,12 @@ export function paintStaffCard(host, students, groupId) {
   const build = (data) => {
     const canAssignStarosta = data.canAssignStarosta === true || ['admin','curator'].includes(data.me)
     const canEdit = ['admin', 'curator', 'starosta', 'deputy'].includes(data.me) || canAssignStarosta
-    const roster = data.students?.length ? data.students : students
+    // The roles RPC returns a minimal roster. Match photos by stable student ID only.
+    const profiles = new Map(students.map(st=>[st.id, st]))
+    const roster = data.students?.length ? data.students.map(st=>{
+      const profile = profiles.get(st.id)
+      return profile ? {...st, avatarUrl:profile.avatarUrl || profile.avatarurl || profile.avatar_url, isMe:profile.isMe ?? profile.isme} : st
+    }) : students
     const canSetDeputy = ['admin', 'curator', 'starosta'].includes(data.me)
     const canChangeRole = canManageRoles(groupId) && ['admin', 'curator'].includes(data.me)
     if (!canEdit) {
@@ -577,7 +583,7 @@ export function paintStaffCard(host, students, groupId) {
         const name = String(st.fullName || st.fullname || st.surname || '').trim() || 'Без имени'
         listBox.append(
           el('div', { className: 'staff-row' }, [
-            el('span', { className: 'staff-ava', text: (name.charAt(0) || '?').toUpperCase() }),
+            rosterAvatar(st, name, 'staff-ava'),
             el('span', { className: 'staff-main' }, [
               el('span', { className: 'staff-name', text: name }),
               el('span', { className: 'staff-chips' }, chips(st)),
@@ -749,6 +755,16 @@ export function paintStaffCard(host, students, groupId) {
 }
 
 /** «Моя группа»: кто учится рядом. Без кодов и контактов — только имена и роли. */
+function rosterAvatar(st, name, className) {
+  const me = st.isMe ?? st.isme
+  const url = (me && hasPersonalDiary(getSession()) && getSession()?.avatarUrl) || st.avatarUrl || st.avatarurl || st.avatar_url
+  const letter = () => el('span', { text: (name.charAt(0) || '?').toUpperCase() })
+  const photo = PROFILE_AVATARS && url
+    ? avatarImage(url, { loading:'lazy', decoding:'async' }, letter)
+    : letter()
+  return el('span', {className, 'aria-hidden':'true'}, [photo])
+}
+
 export function renderMoreGroup() {
   const panel = el('div', { className: 'panel' }, [
     el('button', {
@@ -853,7 +869,7 @@ export function renderMoreGroup() {
             ].filter(Boolean)
 
             return el('div', { className: `groupmates-row${isMe ? ' is-me' : ''}` }, [
-              el('span', { className: 'groupmates-ava', text: (name.charAt(0) || '?').toUpperCase() }),
+              rosterAvatar(st, name, 'groupmates-ava'),
               el('span', { className: 'groupmates-main' }, [
                 el('span', { className: 'groupmates-name', text: name || 'Без имени' }),
                 role !== 'student'
@@ -982,8 +998,16 @@ export function renderMoreV2() {
       sub: isDark ? 'Тёмная · сменить' : 'Светлая · сменить',
       onClick: toggleTheme,
     }),
-    renderPersonalWinterSnowControl(),
-    renderGarlandControl(),
+    alertRow(moreSettingsRow, listGroups(), state.groupId),
+    el('details',{className:'profile-season'}, [
+      el('summary', {className:'more-row'}, [
+        el('span',{className:'more-row-ico'},[icon('snowflake',20)]),
+        el('span',{className:'more-row-title',text:'Зимнее оформление'}),icon('down',17),
+      ]),
+      renderPersonalWinterSnowControl(), renderGarlandControl(),
+    ]),
+  ]
+  const shortcuts = [
     moreSettingsRow({
       icon: 'list',
       title: 'Сменить группу',
@@ -1003,7 +1027,7 @@ export function renderMoreV2() {
       : null,
     hasPersonalDiary(session)
       ? moreSettingsRow({
-          icon: 'contact',
+          className:'profile-contact', icon: 'contact',
           title: 'Мои контакты',
           sub: 'Телефон, почта, Telegram — по желанию',
           onClick: () => {
@@ -1032,6 +1056,13 @@ export function renderMoreV2() {
           },
         })
       : null,
+  ].filter(Boolean)
+  const contact = shortcuts.find(n=>n.classList.contains('profile-contact'))
+  const compactContact = shortcuts.length > 4 ? contact : null
+  if (compactContact) settingsKids.push(compactContact)
+  const quick = shortcuts.filter(n=>n !== compactContact)
+  panel.append(el('div', {className:'profile-shortcuts'}, quick))
+  const comparisons = [
     canCompareGroups(session)
       ? moreSettingsRow({
           icon: 'compare',
@@ -1058,7 +1089,12 @@ export function renderMoreV2() {
           },
         })
       : null,
-    moreSettingsRow({
+  ].filter(Boolean)
+  if (comparisons.length) settingsKids.push(el('details',{className:'profile-compare'},[
+    el('summary',{className:'more-row'},[moreSvg('compare'),el('span',{className:'more-row-title',text:'Сравнение расписаний'}),icon('down',17)]),
+    ...comparisons,
+  ]))
+  const supportLink = moreSettingsRow({
       icon: 'help',
       title: 'Техподдержка',
       sub: 'Написать в поддержку',
@@ -1066,8 +1102,7 @@ export function renderMoreV2() {
         state.moreScreen = 'support'
         render({ force: true })
       },
-    }),
-  ]
+    })
 
   // Смена своего кода — раньше жила в «Учёбе» и мешала журналу.
   if (session && (session.role === 'student' || String(session.codeId || '').startsWith('st_'))) {
@@ -1084,6 +1119,7 @@ export function renderMoreV2() {
     )
   }
 
+  settingsKids.push(supportLink)
   if (!isStandaloneApp()) {
     settingsKids.push(
       moreSettingsRow({
@@ -1111,6 +1147,7 @@ export function renderMoreV2() {
       ]),
     )
   }
+  if (session?.role === 'admin') panel.append(renderAdminPanel([renderWinterSnowControl(), renderWinterGarlandControl()]))
   panel.append(settingsCard)
 
   if (isStandaloneApp()) {
@@ -1245,25 +1282,6 @@ export function renderMoreV2() {
     )
   }
 
-  panel.append(
-    el('div', { className: 'card more-support' }, [
-      el('h3', { text: 'Поддержка' }),
-      el('p', {
-        className: 'muted',
-        style: 'margin:0 0 12px',
-        text: 'Вопросы и идеи по сайту — напиши в Telegram, отвечу лично.',
-      }),
-      el('a', {
-        className: 'btn',
-        href: SUPPORT_TG_URL,
-        target: '_blank',
-        rel: 'noopener noreferrer',
-        text: 'Написать в Telegram',
-        style: 'display:inline-flex;text-align:center;text-decoration:none',
-      }),
-    ]),
-  )
-
   if (session?.role !== 'admin' && canUseFreeRooms(session)) {
     panel.append(
       el('div', { className: 'card more-free-rooms' }, [
@@ -1273,7 +1291,7 @@ export function renderMoreV2() {
     )
   }
 
-  if (session?.role === 'admin') panel.append(renderWinterSnowControl(), renderWinterGarlandControl(), renderAdminPanel())
+
 
   panel.append(
     el('div', { className: 'more-legal' }, [
@@ -1299,14 +1317,7 @@ export function renderMoreV2() {
     ]),
   )
 
-  if (session) {
-    panel.append(
-      el('p', {
-        className: 'muted more-session-note',
-        text: 'Вход на этом устройстве остаётся, пока сам не выйдешь. Полный выход — кнопка справа сверху.',
-      }),
-    )
-  }
+
 
   panel.append(
     el('p', {
@@ -1336,6 +1347,7 @@ export function renderMoreClassic() {
           render()
         },
       }),
+      alertRow(moreSettingsRow, listGroups(), state.groupId),
       renderPersonalWinterSnowControl(),
       renderGarlandControl(),
     ]),

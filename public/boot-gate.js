@@ -8,7 +8,7 @@
     var theme = localStorage.getItem('rasp_theme_v1') === 'dark' ? 'dark' : 'light'
     document.documentElement.setAttribute('data-theme', theme)
     var bar = document.querySelector('meta[name="theme-color"]')
-    if (bar) bar.content = theme === 'dark' ? '#0c111d' : '#f3f6fb'
+    if (bar) bar.content = theme === 'dark' ? '#111214' : '#f3f6fb'
   } catch (_) {
     /* ignore */
   }

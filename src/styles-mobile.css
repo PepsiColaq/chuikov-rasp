@@ -60,16 +60,16 @@
 }
 
 html[data-theme='dark'] {
-  --bg: #0c111d;
-  --surface: #161f30;
-  --raised: #22314a;
-  --ink: #f3f6ff;
-  --muted: #a5b4ce;
-  --line: #27344a;
+  --bg: #111214;
+  --surface: #1d1e21;
+  --raised: #303135;
+  --ink: #f5f5f6;
+  --muted: #b4b5bc;
+  --line: #36373c;
   --accent: #90b8ff;
-  --accent-soft: #20365b;
+  --accent-soft: #293444;
   --primary: #316bea;
-  --well: #182235;
+  --well: #252629;
   --ok: #68dabb;
   --danger: #ff94a0;
   --shadow: none;

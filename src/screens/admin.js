@@ -1,3 +1,4 @@
+import { announcement } from '../features/notifications.js'
 import { renderGroupUsage } from './group-usage.js'
 // Админ-панель: коды доступа, доп. админы, поддержка, настройки сайта,
 // группы, статистика и журнал событий.
@@ -1110,17 +1111,10 @@ export function renderScheduleImport() {
   return box
 }
 
-export function renderAdminPanel() {
-  const box = el('div', { className: 'card admin-panel' })
-  box.append(
-    el('h3', { text: 'Админка' }),
-    el('p', {
-      className: 'muted',
-      style: 'margin:0 0 12px;font-size:13px',
-      text: 'Нажми раздел — раскроется, как ДЗ у пары.',
-    }),
-  )
-
+export function renderAdminPanel(season = []) {
+  const box = el('div', { className: 'card admin-panel campus-admin' })
+  const menu = el('div', {className:'admin-sections',role:'group','aria-label':'Разделы управления'})
+  box.append(el('h3', { text:'Управление' }), menu)
   const session = getSession()
   const adminNameInput = el('input', {
     maxlength: '64',
@@ -1147,7 +1141,9 @@ export function renderAdminPanel() {
       flash(err.message, true)
     }
   })
-  box.append(adminNameForm)
+  box.append(wrapAdminAcc('displayName','Имя администратора',()=>adminNameForm))
+
+  box.append(wrapAdminAcc('notifications', 'Рассылки и подтверждения', () => announcement(listGroups(), getSession)))
 
   // —— Посещения (спойлер)
   box.append(wrapAdminAcc('stats', 'Посещения', () => {
@@ -2396,6 +2392,31 @@ export function renderAdminPanel() {
 
   // —— Журнал безопасности (спойлер)
   box.append(wrapAdminAcc('audit', 'Журнал безопасности', renderAuditSection))
+  if (season.length) box.append(wrapAdminAcc('winter','Зимнее оформление для всех',()=>season))
+
+  // Switching sections only changes visibility. Unsaved fields remain intact.
+  const sections = [
+    ['overview','Обзор','scores',['stats','notifications','rooms','import']],
+    ['people','Люди','group',['codes','groups','curators','teachers','admins']],
+    ['access','Доступ','access',['roomsAccess','compareAccess','sessionAccess','bans','audit']],
+    ['site','Сайт','settings',['site','winter','displayName']],
+  ]
+  const panels = new Map([...box.querySelectorAll(':scope > .admin-acc')].map(n=>[n.id.slice(10),n]))
+  function show(key) {
+    state.adminSection = key
+    for (const [section,, ,ids] of sections) {
+      menu.querySelector('[data-section="'+section+'"]').setAttribute('aria-pressed',String(section === key))
+      for (const id of ids) {
+        const panel = panels.get(id)
+        if (panel) panel.hidden = section !== key
+      }
+    }
+  }
+  for(const [key,title,symbol,ids] of sections) {
+    menu.append(el('button',{type:'button',dataset:{section:key},onClick:()=>show(key)},[icon(symbol,19),title]))
+    for(const id of ids) if (panels.has(id)) box.append(panels.get(id))
+  }
+  show(state.adminSection || 'overview')
 
   return box
 }

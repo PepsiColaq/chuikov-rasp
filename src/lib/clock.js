@@ -30,26 +30,32 @@ function readClockOverride() {
 
 export const CLOCK_OVERRIDE = readClockOverride()
 
+// In the local demonstration only, let time advance from the supplied date.
+const demoStart = CLOCK_OVERRIDE?.date && ['127.0.0.1','localhost'].includes(location.hostname)
+  && new URLSearchParams(location.search).has('tick')
+  ? new Date(CLOCK_OVERRIDE.date + 'T00:00:00').getTime() + CLOCK_OVERRIDE.minutes * 60000 - Date.now()
+  : null
+
 /** Текущий момент по «часам сайта». */
 export function clockNow() {
+  if (demoStart !== null) return new Date(Date.now() + demoStart)
   if (!CLOCK_OVERRIDE) return new Date()
   const base = CLOCK_OVERRIDE.date ? new Date(`${CLOCK_OVERRIDE.date}T12:00:00`) : new Date()
-  if (CLOCK_OVERRIDE.date) base.setHours(0, 0, 0, 0)
-  base.setMinutes(CLOCK_OVERRIDE.minutes)
+  base.setHours(0, CLOCK_OVERRIDE.minutes, 0, 0)
   return base
 }
 
 /** Минуты от полуночи по «часам сайта». */
 export function clockMinutes() {
-  if (CLOCK_OVERRIDE) return CLOCK_OVERRIDE.minutes
-  const n = new Date()
+  if (CLOCK_OVERRIDE && demoStart === null) return CLOCK_OVERRIDE.minutes
+  const n = clockNow()
   return n.getHours() * 60 + n.getMinutes()
 }
 
 /** «2026-11-17» по «часам сайта». */
 export function clockDateISO() {
-  if (CLOCK_OVERRIDE?.date) return CLOCK_OVERRIDE.date
-  const d = new Date()
+  if (CLOCK_OVERRIDE?.date && demoStart === null) return CLOCK_OVERRIDE.date
+  const d = clockNow()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 

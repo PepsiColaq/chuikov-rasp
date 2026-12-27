@@ -98,12 +98,12 @@ export function flash(text, isError = false) {
   renderImpl({ force: true })
 }
 
-// Native-style day paging: two opaque panels move in lockstep.
-// The outgoing visual layer is inert and the date strip does not move.
+// Keep both real panels until the last frame. Account for the inset of the
+// content inside the clipping parent, including narrow phones and PC margins.
+const activeSlides = new WeakMap()
 export function replaceDayPanel(previous, next) {
   const parent = previous.parentElement
-  parent?.querySelector(':scope > .day-outgoing')?.remove()
-  previous.classList.remove('day-slide-in', 'day-swap', 'day-swap-left', 'day-swap-right')
+  activeSlides.get(parent)?.()
   if (!parent || !next.classList.contains('day-swap') || !motionOk()) {
     previous.replaceWith(next)
     return
@@ -114,32 +114,42 @@ export function replaceDayPanel(previous, next) {
     previous.replaceWith(next)
     return
   }
-  const outgoing = previous.cloneNode(true)
+  const sign = next.classList.contains('day-swap-right') ? -1 : 1
+  const distance = Math.ceil(Math.max(before.width, container.width))
+  const left = before.left - container.left - parent.clientLeft + parent.scrollLeft
+  const top = before.top - container.top - parent.clientTop + parent.scrollTop
+  next.style.setProperty('--day-slide-start', sign * distance + 'px')
+  next.classList.add('day-slide-in')
+  const outgoing = previous
   outgoing.classList.remove('day-swap', 'day-swap-left', 'day-swap-right', 'day-slide-in', 'day-drag-preview')
-  outgoing.classList.add('day-outgoing', next.classList.contains('day-swap-right') ? 'day-exit-right' : 'day-exit-left')
+  outgoing.classList.add('day-outgoing')
   outgoing.removeAttribute('id')
   outgoing.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'))
   outgoing.setAttribute('aria-hidden', 'true')
   outgoing.inert = true
-  outgoing.style.cssText = ''
-  outgoing.style.left = `${before.left - container.left}px`
-  outgoing.style.top = `${before.top - container.top}px`
-  outgoing.style.width = `${before.width}px`
-  previous.replaceWith(next)
-  outgoing.style.minHeight = `${Math.max(before.height, next.offsetHeight)}px`
-  next.classList.add('day-slide-in')
-  parent.append(outgoing)
-  const removeOutgoing = (event) => {
-    if (event && (event.target !== outgoing || event.animationName !== 'day-slide-out')) return
+  Object.assign(outgoing.style, {left:left+'px', top:top+'px', width:before.width+'px', transition:'none', transform:''})
+  outgoing.style.setProperty('--day-slide-end', -sign * distance + 'px')
+  const oldHeight = next.style.minHeight
+  next.style.minHeight = before.height + 'px'
+  parent.insertBefore(next, outgoing)
+  let timer
+  function finish() {
+    if (activeSlides.get(parent) !== finish) return
+    activeSlides.delete(parent)
+    clearTimeout(timer)
     outgoing.remove()
-  }
-  const finishIncoming = (event) => {
-    if (event && (event.target !== next || event.animationName !== 'day-slide-in')) return
+    next.style.minHeight = oldHeight
+    next.style.removeProperty('--day-slide-start')
     next.classList.remove('day-slide-in', 'day-swap', 'day-swap-left', 'day-swap-right')
-    next.removeEventListener('animationend', finishIncoming)
   }
-  outgoing.addEventListener('animationend', removeOutgoing)
-  next.addEventListener('animationend', finishIncoming)
-  window.setTimeout(removeOutgoing, 450)
-  window.setTimeout(finishIncoming, 450)
+  activeSlides.set(parent, finish)
+  const animations = [next, outgoing].flatMap(node => node.getAnimations?.() || [])
+    .filter(a => a.animationName === 'day-slide-in' || a.animationName === 'day-slide-out')
+  if (animations.length) Promise.allSettled(animations.map(a => a.finished)).then(finish)
+  else {
+    outgoing.addEventListener('animationend', e => {
+      if (e.target === outgoing && e.animationName === 'day-slide-out') finish()
+    })
+    timer = setTimeout(finish, 550)
+  }
 }

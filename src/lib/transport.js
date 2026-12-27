@@ -1,7 +1,7 @@
 // Only endpoints known to be read-only may use parallel failover.
 // Login, writes, uploads, and other RPCs are deliberately excluded.
 const READ_RPC = new Set([
-  'rasp_public_meta','rasp_list_students','rasp_list_students_archive',
+  'rasp_public_meta','rasp_news','rasp_sync_probe','rasp_list_students','rasp_list_students_archive',
   'rasp_groupmates','rasp_staff_list','rasp_list_starosta_codes',
   'rasp_list_admins','rasp_curators_list','rasp_journal_marks','rasp_lesson_grades',
   'rasp_teacher_admin_directory','rasp_teacher_lessons','rasp_teacher_journal','rasp_teacher_session',

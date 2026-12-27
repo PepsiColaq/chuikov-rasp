@@ -1,3 +1,4 @@
+import { cachedFetch } from './lib/supabase.js'
 import './styles.css'
 import './styles-v150.css'
 import './styles-compare-session.css'
@@ -92,7 +93,7 @@ import {
   importSessionLessons,
   deleteSessionBatch,
   refreshSessionLessons,
-  refreshSessionLessonsIfChanged,
+
 } from './lib/store.js'
 import {
   canGradeGroup,
@@ -148,7 +149,8 @@ import { SELECTED_GROUP_KEY, THEME_KEY, WEEK_MAX, applyTheme, state } from './li
 import { installStepsNode, isAndroidDevice, isIosDevice, isStandaloneApp, renderInstallCard, setInstallHelpOpen, tryNativeInstall } from './lib/install.js'
 import { attachmentImageCandidates, bindFileDownload, bindImgCandidates, closeHwLightbox, collectHwPhotoEntries, isHwLightboxOpen, isImageMime, looksLikeHwImage, openHwLightbox, renderHwAttachments, safeStorageUrl } from './features/lightbox.js'
 import { dueDateForNextLesson, ensureOverrideDraft, facultyOfGroup, getScheduleNowStatus, groupHasFormation, groupHomeworkByAuthor, hwAuthorKey, isFormationSkipHw, isHwView, isLessonInPerson, lessonMeta, linkifyHwText, loadFormationDay, maybeSeekHwDay, overrideIsActiveForList, paintFormationRows, paintFormationTools, renderAddHwInline, renderAuthorChip, renderDays, renderFormationCard, renderFormationMarksOverlay, renderHwCard, renderHwTab, renderHwToggleAvatar, renderInlineHwGroups, renderLessonCard, renderMonthCalendar, renderNowStrip, renderSchedule, resolveFormation } from './screens/schedule.js'
-import { mobileAgenda } from './features/news.js'
+import './styles-campus.css'
+import { mobileAgenda, tickCountdowns } from './features/news.js'
 import { auditCard, auditGroupName, auditSnapshot, auditTitle, auditWhen, downloadAuditCsv, parseAuditDetail, renderAdminFreeRooms, renderAdminPanel, renderAuditSection, renderFormationSettings, renderGroupPicker, renderHomeTextSettings, renderLegalDoc, renderOverrideForm, renderOverridesTab, renderScheduleImport, renderSessionSettings, saveAppSettings, wrapAdminAcc } from './screens/admin.js'
 import { attachCardSwipe, canWriteNews, createReaderShell, formatNewsDate, homeNoLessonsText, homeProgramKind, listFaculties, lockReaderScroll, mountReaderCards, openNewsReader, renderHome, renderHomeHero, renderHomeNow, renderNewsComposer, scrollReaderTo, splitNewsMedia, startHeroAutoSlide, syncComposeToggle, unlockReaderScroll } from './features/news.js'
 import { canManagePrograms, emptyProgramDraft, openProgramReader, programGroupId, programImages, programMetaLine, programVideoSrc, renderProgramEditor, renderPrograms } from './features/programs.js'
@@ -710,26 +712,9 @@ async function boot() {
     })
   }, 12000)
 
-  // Пока сайт выключен/включают — подтягиваем статус, чтобы заглушка снималась без перезагрузки
-  setInterval(() => {
-    const prev = isSiteEnabled()
-    refreshSiteGate()
-      .then((open) => {
-        syncWinterSnow(getAppSettings().winterSnowEnabled)
-        syncWinterGarland(getAppSettings().winterGarlandEnabled)
-        if (prev === open) return
-        // Смена статуса — это смена всего экрана (заглушка ⇄ приложение),
-        // поэтому полный render здесь неизбежен. Но если человек печатает,
-        // откладываем: иначе поле ввода исчезнет прямо под пальцем.
-        if (canSafeRedraw()) render()
-        else pendingRedraw = true
-      })
-      .catch(() => {})
-  }, 15000)
-
   // Полоска «сейчас» + смена календарного дня (полночь) без лишнего шума
   let lastKnownToday = todayISO()
-  let lastAgendaMinute = -1
+  let lastAgendaMinute = nowMinutesOfDay()
   const softRebuildTabPane = (tabId) => {
     if (!state.groupId) return
     const pane = document.querySelector(`#tab-stage .tab-pane[data-tab="${tabId}"]`)
@@ -740,7 +725,9 @@ async function boot() {
     pane.replaceChildren(renderTabBody(tabId, group, { cascade: false }))
     pane.scrollTop = top
   }
-  setInterval(() => {
+  function updateClock() {
+    if (document.hidden) return
+    tickCountdowns()
     const today = todayISO()
     if (today !== lastKnownToday) {
       const prevToday = lastKnownToday
@@ -761,14 +748,22 @@ async function boot() {
       if (group && !agenda.contains(document.activeElement)) {
         const next = mobileAgenda(group)
         if (!agenda.isEqualNode(next)) agenda.replaceWith(next)
+        const desktop = document.querySelector('.home-now')
+        if (desktop && !desktop.contains(document.activeElement)) {
+          desktop.replaceWith(renderHomeNow(getScheduleNowStatus(group.id, today, lessonsForDate(group.id, today)), group))
+        }
         lastAgendaMinute = minute
       }
     }
-    if (state.tab !== 'schedule' || !state.groupId || isEditingFormNow() || state.expandedHw.size) return
+    if (minute === lastScheduleMinute || swipe.busy || swipe.dragging || state.tab !== 'schedule' || !state.groupId || isEditingFormNow() || state.expandedHw.size) return
+    lastScheduleMinute = minute
     if (state.weekOffset !== 0) return
     if (dateForWeekday(state.day) !== today) return
     softRebuildTabPane('schedule')
-  }, 30000)
+  }
+  let lastScheduleMinute = nowMinutesOfDay()
+  setInterval(updateClock, 1000)
+  document.addEventListener('visibilitychange', updateClock)
 
   /**
    * Обводка «сейчас» на экране сравнения должна переезжать сама.
@@ -793,6 +788,7 @@ async function boot() {
       /* ignore */
     }
   }, 20000)
+  return initPromise
 }
 
 if (PULL_TO_REFRESH && typeof window !== 'undefined' && 'ontouchstart' in window) {
@@ -860,17 +856,13 @@ if (PULL_TO_REFRESH && typeof window !== 'undefined' && 'ontouchstart' in window
     node.style.opacity = '1'
     node.style.transform = 'translateY(16px) rotate(0deg)'
     try {
-      if (supabaseConfigured) {
-        await refreshMutable().catch(() => {})
-        await refreshSessionLessons().catch(() => {})
-        scheduleSync('ptr')
-      }
+      const ok = !supabaseConfigured || await syncFromCloud('ptr')
+      showToast(ok ? 'Обновлено' : 'Не удалось обновить. Проверь подключение.')
       await delay(450)
     } finally {
       ptr.refreshing = false
       redrawAfterData(['home', 'hw', 'schedule', 'overrides', 'teachers'])
       ptrReset()
-      showToast('Обновлено')
     }
   }
 
@@ -936,7 +928,37 @@ if (PULL_TO_REFRESH && typeof window !== 'undefined' && 'ontouchstart' in window
   document.addEventListener('touchcancel', ptrEnd, { passive: true })
 }
 
-boot()
+async function openNotice(topic, group) {
+  if (isEditingFormNow() || document.querySelector('dialog[open]')) {
+    showToast('Пришло уведомление. Заверши редактирование и обнови страницу.')
+    return
+  }
+  if (topic === 'important') { gotoTab('home'); scheduleSync('visible'); return }
+  if (!['overrides','schedule'].includes(topic)) return
+  if (group && group !== state.groupId) {
+    const target = getGroup(group)
+    if (!target?.active || !confirm('Открыть расписание ' + target.name + '?')) return
+    selectGroup(group, { cascade:false })
+  }
+  await syncFromCloud('ptr')
+  if (topic === 'schedule') state.scheduleView = 'session'
+  gotoTab(topic, { animate:false })
+  if (topic === 'schedule') refreshTabPanes(['schedule'])
+}
+
+boot().then(() => {
+  const url = new URL(location.href)
+  if (url.searchParams.has('notice')) {
+    const topic = url.searchParams.get('notice'), group = url.searchParams.get('forGroup')
+    url.searchParams.delete('notice')
+    url.searchParams.delete('forGroup')
+    history.replaceState(history.state,'',url.href)
+    void openNotice(topic,group)
+  }
+  navigator.serviceWorker?.addEventListener('message', ({data}) => {
+    if (data?.type === 'campus-notice') void openNotice(data.topic,data.group)
+  })
+})
 
 window.addEventListener('rasp-reconnected', () => {
   ensureGroupSelected()
@@ -947,10 +969,9 @@ function mutableSignature() {
   const d = getDb()
   if (!d) return ''
   return JSON.stringify({
-    hw: (d.homework || []).map((h) => [h.id, h.text, h.dueDate, h.attachments?.length || 0]),
-    ovr: (d.overrides || []).map((o) => [o.id, o.date, o.type]),
-    news: (d.news || []).map((n) => [n.id, n.title]),
-    sess: (d.sessionLessons || []).map((r) => [r.id, r.date, r.start, r.end, r.subject, r.teacher, r.room, r.kind]),
+    hw: d.homework, ovr: d.overrides, news: d.news, sess: d.sessionLessons,
+    settings: getAppSettings(), site: d.siteEnabled, closed: d.closedMessage,
+    semester: d.semesterLabel, role: getSession()?.role, homeGroup: getSession()?.groupId,
   })
 }
 
@@ -970,45 +991,100 @@ function isEditingFormNow() {
 function canSafeRedraw() {
   // Не блокируем целые вкладки — только пока реально печатают в поле.
   if (isEditingFormNow()) return false
-  return true
+  return !document.querySelector('dialog[open]')
 }
 
-let syncBusy = false
-let syncQueued = false
+let syncInFlight
+let lastProbe
+let probeUnavailable = false
+let pendingFull = false
+function refreshShell() {
+  pendingFull = !canSafeRedraw() || swipe.busy || swipe.dragging
+  if (!pendingFull) {
+    pendingRedraw = false
+    render({force:true})
+  }
+}
 let pendingRedraw = false
 let lastSig = mutableSignature()
 let syncTimer = null
 
 async function syncFromCloud(reason = '') {
-  if (!supabaseConfigured) return
-  if (syncBusy) {
-    syncQueued = true
-    return
+  if (!supabaseConfigured) return false
+  if (syncInFlight) {
+    if (reason !== 'ptr' && reason !== 'peer') return syncInFlight
+    await syncInFlight
+    return syncFromCloud(reason)
   }
-  syncBusy = true
+  syncInFlight = runSync(reason)
+  try { return await syncInFlight }
+  finally { syncInFlight = null }
+}
+
+async function runSync(reason) {
   try {
-    const hadSession = !!getSession()?.token
-    const alive = await validateRemoteSession()
+    const session = getSession()
+    const hadSession = !!session?.token
+    const group = state.groupId
+    const offline = isOfflineMode() || !isRemoteMode()
+    let probe = null
+    if (!probeUnavailable && !offline) {
+      const {data,error} = await supabase.rpc('rasp_sync_probe', {
+        p_token: session?.token || null, p_teacher: session?.role === 'teacher',
+      })
+      if (error?.code === 'PGRST202' || error?.code === '42883') probeUnavailable = true
+      else if (error) throw error
+      else if (data?.data) probe = {...data, group, token:session?.token}
+    }
+    const prev = reason === 'ptr' || reason === 'peer' || !probe ||
+      lastProbe?.token !== session?.token || lastProbe?.group !== group ? null : lastProbe
+    const need = table => !prev || !probe.data[table] || prev.data[table] !== probe.data[table]
+    const access = hadSession && (!prev || !probe.valid || prev.access !== probe.access)
+    if (prev && !access && !['homework','overrides','news','app_meta','session_lessons'].some(need)) {
+      tryFlushPendingRedraw()
+      return true
+    }
+    cachedFetch.clear()
+    const alive = access ? await validateRemoteSession({ strict: true }) : session
     if (hadSession && !alive) {
+      lastProbe = null
       flash('Доступ отозван — сессия завершена', true)
-      if (canSafeRedraw()) render()
-      else pendingRedraw = true
-      return
+      render({force:true})
+      return false
     }
 
-    if (isOfflineMode() || !isRemoteMode()) {
+    if (offline) {
+      lastProbe = null
       const ok = await tryReconnect()
       if (ok) {
         lastSig = mutableSignature()
-        pendingRedraw = false
-        if (canSafeRedraw()) render()
-        else pendingRedraw = true
+        pendingRedraw = !canSafeRedraw()
+        if (!pendingRedraw) render()
       }
-      return
+      return ok
     }
-    await refreshMutable()
-    await refreshSessionLessonsIfChanged().catch(() => {})
-    await refreshNews(state.groupId || null).catch(() => {})
+    const wasOpen = isSiteEnabled()
+    if (need('app_meta')) {
+      await refreshSiteGate({ strict:true })
+      syncWinterSnow(getAppSettings().winterSnowEnabled)
+      syncWinterGarland(getAppSettings().winterGarlandEnabled)
+    }
+    if (need('homework') || need('overrides')) await refreshMutable(group)
+    if (need('session_lessons')) await refreshSessionLessons({ strict:true })
+    if (need('news')) await refreshNews(group || null)
+    if (group !== state.groupId || session?.token !== getSession()?.token) {
+      lastProbe = null
+      scheduleSync('group')
+      return false
+    }
+    lastProbe = probe
+    const roleChanged = ['role','groupId','homeGroupId','studentId','roleTitle','allGroups','canFreeRooms','canCompareGroups','canCompareSession','label','avatarUrl']
+      .some(key=>session?.[key] !== alive?.[key])
+    if (wasOpen !== isSiteEnabled() || roleChanged) {
+      lastSig = mutableSignature()
+      refreshShell()
+      return true
+    }
     const next = mutableSignature()
     const changed = next !== lastSig
     if (changed) lastSig = next
@@ -1024,16 +1100,13 @@ async function syncFromCloud(reason = '') {
     } else if (changed) {
       pendingRedraw = true
     }
+    return true
   } catch (err) {
+    lastProbe = null
     console.warn('sync failed', reason, err)
     await goOfflineUi()
     if (canSafeRedraw()) render()
-  } finally {
-    syncBusy = false
-    if (syncQueued) {
-      syncQueued = false
-      scheduleSync('queued')
-    }
+    return false
   }
 }
 
@@ -1044,40 +1117,12 @@ function scheduleSync(reason = '') {
 
 function tryFlushPendingRedraw() {
   if (swipe.busy || swipe.dragging || swipe.trackDir || tabSwitchShieldActive()) return
+  if (pendingFull) { refreshShell(); return }
   if (pendingRedraw && canSafeRedraw()) {
     pendingRedraw = false
     state.cascade = false
     redrawAfterData(['home', 'hw', 'schedule', 'overrides', 'teachers'])
   }
-}
-
-// Синхронизация без Realtime/WebSocket — через прокси WS часто рвётся и всё лагает.
-// Broadcast-пинг между вкладками + адаптивный опрос.
-//
-// Почему не фиксированные 8 секунд:
-// расписание меняется раз в день, ДЗ — несколько раз в день. Опрос каждые
-// 8 секунд тратил трафик впустую (5,8 КБ × 450 раз в час) и съедал лимит
-// бесплатной базы. Теперь частота зависит от того, смотрит ли человек на сайт.
-const POLL_ACTIVE_MS = 10_000 // вкладка открыта: изменения видны почти сразу
-const POLL_BACKGROUND_MS = 60_000 // вкладка свёрнута: хватает раза в минуту
-
-let pollTimer = null
-let pollInterval = 0
-
-function isPageVisible() {
-  return typeof document !== 'undefined' && document.visibilityState === 'visible'
-}
-
-function schedulePoll() {
-  const want = isPageVisible() ? POLL_ACTIVE_MS : POLL_BACKGROUND_MS
-  if (pollTimer && want === pollInterval) return
-  if (pollTimer) clearInterval(pollTimer)
-  pollInterval = want
-  pollTimer = setInterval(() => {
-    // В фоне — раз в минуту: этого хватает, чтобы при возврате данные были
-    // свежими, но не тратит трафик и батарею как прежние 8 секунд.
-    scheduleSync('poll')
-  }, want)
 }
 
 if (supabaseConfigured && supabase) {
@@ -1089,18 +1134,14 @@ if (supabaseConfigured && supabase) {
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      // Вернулись на вкладку — переключаем частоту и сразу подтягиваем свежее.
-      schedulePoll()
       scheduleSync('visible')
-    } else {
-      schedulePoll()
     }
   })
   window.addEventListener('focus', () => scheduleSync('focus'))
   window.addEventListener('pageshow', () => scheduleSync('pageshow'))
   // НЕ flush на pointerdown — иначе перед свайпом полный render сносит кэш вкладок
 
-  schedulePoll()
+  setInterval(() => scheduleSync('poll'), 60_000)
   setInterval(() => tryFlushPendingRedraw(), 2000)
 }
 

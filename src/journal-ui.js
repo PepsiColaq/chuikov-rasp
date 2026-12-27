@@ -1,3 +1,4 @@
+import { recapButton } from './lib/semester-card.js'
 import { sessionLessonsForGroup } from './lib/store.js'
 import { icon, subjectLabel } from './lib/mobile-ui.js'
 import { diarySubjectKey, marksSummary, scoreText, summarizeMarks } from './lib/diary.js'
@@ -348,6 +349,8 @@ function renderStudentDiary(ctx) {
       return
     }
     summary.replaceChildren(marksSummary(stats, mode === 'final'))
+    const recap = mode === 'current' && recapButton(period, filter.value)
+    if (recap) summary.append(recap)
     if (mode === 'session') paintSession(ctx, body, rows)
     else if (mode === 'final') paintFinal(body, stats.subjects)
     else paintDiary(ctx, body, stats.subjects)

@@ -23,6 +23,7 @@ for(const [role,on,saved] of [['guest',true],['guest',false],['student',true],['
   if(role!=='guest')w.localStorage.setItem('rasp_session_v3',JSON.stringify({role,groupId,codeId:role==='admin'?'admin_demo':'st_demo',label:'Demo',token:'test-token'}))
   try{
     w.eval(read('public/boot-gate.js'));w.eval(app);await wait(1800);doc.querySelector('nav.nav > button:nth-child(5)').click();await wait(250)
+    if(role==='admin'){doc.querySelector('[data-section=site]').click();doc.querySelector('#admin-acc-winter .admin-acc-head').click();await wait(250)}
     const personal=()=>doc.querySelector('.garland-preference'),select=()=>personal().querySelector('select'),global=()=>doc.querySelector('.garland-global-setting'),layer=()=>doc.querySelector('.winter-garland'),snow=()=>doc.querySelector('.winter-snow'),snowGlobal=()=>doc.querySelector('.winter-snow-setting:not(.winter-snow-personal)')
     const choose=v=>{select().value=v;select().dispatchEvent(new w.Event('change',{bubbles:true}))}
     assert.ok(personal());assert.equal(personal().hidden,!on);assert.equal(!!global(),role==='admin');assert.equal(!!layer(),on);assert.ok(snow())

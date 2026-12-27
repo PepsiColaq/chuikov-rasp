@@ -1,3 +1,4 @@
+import { publicCache } from './public-cache.js'
 import { createClient } from '@supabase/supabase-js'
 import { hedgedRead, isReadOnlyRequest } from './transport.js'
 
@@ -163,10 +164,12 @@ async function smartFetch(input, init = {}) {
   throw lastErr || new Error('Нет связи с сервером')
 }
 
+export const cachedFetch = publicCache(smartFetch)
+
 export const supabase = supabaseConfigured
   ? createClient(primary, anon, {
       auth: { persistSession: false, autoRefreshToken: false },
-      global: { fetch: smartFetch },
+      global: { fetch: cachedFetch },
       // Realtime через прокси часто рвётся → шторм reconnect и лаги. Отключаем.
       realtime: { params: { eventsPerSecond: 0 } },
     })

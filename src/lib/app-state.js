@@ -204,7 +204,7 @@ export function applyTheme(theme) {
   const t = theme === 'dark' ? 'dark' : 'light'
   document.documentElement.setAttribute('data-theme', t)
   const bar = document.querySelector('meta[name="theme-color"]')
-  if (bar) bar.content = t === 'dark' ? '#0c111d' : '#f3f6fb'
+  if (bar) bar.content = t === 'dark' ? '#111214' : '#f3f6fb'
   try {
     localStorage.setItem(THEME_KEY, t)
   } catch {

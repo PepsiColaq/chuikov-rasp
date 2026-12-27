@@ -1,5 +1,5 @@
 /* Offline shell — bump CACHE to drop stale HTML/JS */
-const CACHE = 'rasp-shell-v221'
+const CACHE = 'rasp-shell-v225'
 const SCOPE_PATH = '/chuikov-rasp/'
 
 function assetUrlsFromHtml(html) {
@@ -304,4 +304,32 @@ self.addEventListener('fetch', (event) => {
       }
     })(),
   )
+})
+
+self.addEventListener('push', event => {
+  let payload
+  try { payload = event.data.json() } catch { payload = {} }
+  const scope = self.registration.scope
+  event.waitUntil(self.registration.showNotification(String(payload?.title || 'Колледж Чуйкова').slice(0,90), {
+    body: String(payload?.body || 'Открой сайт, чтобы посмотреть изменения.').slice(0,180),
+    icon: new URL('college-logo.jpg',scope).href, tag: String(payload?.tag || 'campus'),
+    data: { topic: payload?.topic, group: payload?.group }, renotify: false,
+  }))
+})
+self.addEventListener('notificationclick', event => {
+  event.notification.close()
+  const data = event.notification.data || {}
+  const url = new URL(self.registration.scope)
+  if (['schedule','overrides'].includes(data.topic)) {
+    url.searchParams.set('notice',data.topic)
+    if (data.group) url.searchParams.set('forGroup',String(data.group))
+  }
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type:'window' })
+    const page = windows.find(w => w.url.startsWith(self.registration.scope))
+    if (page) {
+      await page.focus()
+      page.postMessage({type:'campus-notice',topic:data.topic,group:data.group})
+    } else await self.clients.openWindow(url.href)
+  })())
 })
