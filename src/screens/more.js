@@ -1,3 +1,4 @@
+import { trackGroupSelection } from '../lib/store.js'
 // Экран «Профиль»: кабинет, состав группы, коды, контакты, замены
 // и мелкие настройки (тема, установка, выход).
 //
@@ -402,7 +403,7 @@ export function renderMoreContacts() {
     })
 
     const form = el('form', { className: 'contacts-form' }, [
-      el('h3', { text: 'Мои контакты · ' + (getGroup(owner.groupId)?.name || 'Моя группа') }),
+      el('h3', { text: 'Мои контакты · ' + (getGroup(owner.homeGroupId||owner.groupId)?.name || 'Моя группа') }),
       el('p', {
         className: 'muted',
         style: 'margin:0 0 10px',
@@ -448,7 +449,7 @@ export function renderMoreContacts() {
   }
 
   card.append(el('p', { className: 'muted', style: 'margin:0', text: 'Загружаем…' }))
-  groupmates(owner.groupId)
+  groupmates(owner.homeGroupId||owner.groupId)
     .then(res => {
       if (!res.me || !res.students.some(st => st.isMe ?? st.isme)) throw new Error('Не удалось подтвердить профиль.')
       build(res.me)
@@ -589,7 +590,7 @@ export function paintStaffCard(host, students, groupId) {
     // Назначение: выпадающий список свободных студентов + выбор роли.
     const free = roster.filter((st) => {
       const id = String(st.id)
-      return (st.role || 'student') === 'student' && (!deputyIds.has(id) || canAssignStarosta) && !st.isMe && !st.isme && id !== String(getSession()?.codeId)
+      return (st.role || 'student') === 'student' && (!deputyIds.has(id) || canAssignStarosta) && !st.isMe && !st.isme && id !== String(getSession()?.studentId || getSession()?.codeId)
     })
     const picker = el(
       'select',
@@ -790,7 +791,7 @@ export function renderMoreGroup() {
   }
 
   const session = getSession()
-  const groupId = accountGroup(session, state.groupId)
+  const groupId = session?.homeGroupId || accountGroup(session,state.groupId)
   if (groupId && groupId !== state.groupId) {
     body.before(el('p', { className: 'membership-note', text: 'Твоя группа · ' + (getGroup(groupId)?.name || groupId) +
       '. Сейчас открыто расписание ' + (getGroup(state.groupId)?.name || 'другой группы') + '.' }))
@@ -919,7 +920,7 @@ function sessionHasLessons() {
 export function renderMoreV2() {
   const group = getGroup(state.groupId)
   const session = getSession()
-  const membership = session?.groupId && session.role !== 'teacher' ? getGroup(session.groupId) : null
+  const membership = (session?.homeGroupId||session?.groupId) && session.role !== 'teacher' ? getGroup(session.homeGroupId||session.groupId) : null
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark'
   const panel = el('div', { className: 'panel more-v2' }, [])
 
@@ -1198,6 +1199,7 @@ export function renderMoreV2() {
         if (s.groupId) {
           state.groupId = s.groupId
           localStorage.setItem(SELECTED_GROUP_KEY, s.groupId)
+          void trackGroupSelection(s.groupId)
         }
         state.tab = s.role === 'teacher' ? 'grades' : 'schedule'
         state.highlightLogin = false
@@ -1475,6 +1477,7 @@ export function renderMoreClassic() {
         if (s.groupId) {
           state.groupId = s.groupId
           localStorage.setItem(SELECTED_GROUP_KEY, s.groupId)
+          void trackGroupSelection(s.groupId)
         }
         state.tab = s.role === 'teacher' ? 'grades' : 'schedule'
         state.highlightLogin = false

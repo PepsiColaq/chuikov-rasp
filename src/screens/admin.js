@@ -1,3 +1,4 @@
+import { renderGroupUsage } from './group-usage.js'
 // Админ-панель: коды доступа, доп. админы, поддержка, настройки сайта,
 // группы, статистика и журнал событий.
 //
@@ -10,14 +11,14 @@ import { disclosure } from '../lib/disclosure.js'
 import { flash, showToast } from '../lib/ui-feedback.js'
 import { ATT_LABEL, AUDIT_FILTERS, AUDIT_TITLES } from '../lib/constants.js'
 import { el } from '../lib/security.js'
-import { ALL_GROUPS_ID, addStarostaCode, banStarostaCode, cleanupOldData, clearOverride, createGroup, deactivateGroup, deleteSessionBatch, fetchAuditLog, fetchSiteStats, findFreeRooms, getAppSettings, getDb, getGroup, getLessons, getSession, getSessionInfo, getSessionLessons, importSessionLessons, isSiteEnabled, listDayPairSlots, listGroups, listStarostaCodes, renameStarostaLabel, resetSemester, revokeStarostaCode, setAdminDisplayName, setAppSettings, setCodeCompareGroups, setCodeCompareSession, setCodeFreeRooms, setFullTeacherNames, setOverride, setSiteEnabled, setStarostaRoleTitle, unbanStarostaCode, undoAudit } from '../lib/store.js'
+import { ALL_GROUPS_ID, addStarostaCode, linkCommanderCode, banStarostaCode, cleanupOldData, clearOverride, createGroup, deactivateGroup, deleteSessionBatch, fetchAuditLog, fetchSiteStats, findFreeRooms, getAppSettings, getDb, getGroup, getLessons, getSession, getSessionInfo, getSessionLessons, importSessionLessons, isSiteEnabled, listDayPairSlots, listGroups, listStarostaCodes, renameStarostaLabel, resetSemester, revokeStarostaCode, setAdminDisplayName, setAppSettings, setCodeCompareGroups, setCodeCompareSession, setCodeFreeRooms, setFullTeacherNames, setOverride, setSiteEnabled, setStarostaRoleTitle, unbanStarostaCode, undoAudit } from '../lib/store.js'
 import { DAY_NAMES } from '../data/seed.js'
 import { icon } from '../lib/mobile-ui.js'
 import { searchGroups } from '../lib/group-match.js'
 import { groupByDate, parseScheduleBook, parseTeacherFullNames, resolveShift } from '../lib/schedule-import.js'
 import { summarizeSessionImport } from '../lib/session-import-diff.js'
 import { readXlsx, readXlsxAllSheets } from '../lib/xlsx.js'
-import { addAdmin, curatorCreate, curatorRevoke, curatorsList, listAdmins, newStudentCode, revokeAdmin } from '../lib/journal.js'
+import { addAdmin, curatorCreate, curatorRevoke, curatorsList, listAdmins, listStudents, newStudentCode, revokeAdmin, setStudentRole } from '../lib/journal.js'
 import { privacyParagraphs, termsParagraphs } from '../lib/legal.js'
 import { hub } from '../app/hub.js'
 import { renderTeacherAdmin } from './teachers.js'
@@ -1181,6 +1182,7 @@ export function renderAdminPanel() {
             text: 'Считаем уникальные браузеры (не ФИО). Один человек с телефона и ПК = 2.',
           }),
         )
+        statsCard.append(renderGroupUsage(st))
       })
       .catch((err) => {
         statsCard.textContent = err.message || 'Не удалось загрузить статистику'
@@ -1660,7 +1662,7 @@ export function renderAdminPanel() {
   }))
 
   // —— Коды (спойлер)
-  box.append(wrapAdminAcc('codes', 'Коды', () => {
+  box.append(wrapAdminAcc('codes', 'Коды командиров', () => {
   const groups = listGroups()
   if (
     !state.adminCodeGroupId ||
@@ -1686,6 +1688,10 @@ export function renderAdminPanel() {
     ],
   )
   codeGroup.value = state.adminCodeGroupId
+  const homeGroup = el('select', {'aria-label':'Учебная группа командира'}, [el('option',{value:'',text:'Без личной группы (служебный доступ)'}),...groups.map(g=>el('option',{value:g.id,text:g.name}))])
+  const homeField=el('div',{className:'field'},[el('label',{text:'Учебная группа'}),homeGroup])
+  const toggleHome=()=>{homeField.style.display=codeGroup.value===ALL_GROUPS_ID?'':'none'}
+  codeGroup.addEventListener('change',toggleHome);toggleHome()
   const codeInput = el('input', {
     maxlength: '64',
     placeholder: 'Придумай код (от 8 символов)',
@@ -1693,9 +1699,15 @@ export function renderAdminPanel() {
   })
   const codeLabel = el('input', {
     maxlength: '64',
-    placeholder: 'Сидорова',
+    placeholder: 'Фамилия Имя Отчество',
     required: true,
   })
+  const rosterPicker=el('select',{'aria-label':'Студент из состава группы'},[el('option',{value:'',text:'Добавить нового студента'})])
+  const rosterField=el('div',{className:'field'},[el('label',{text:'Студент'}),rosterPicker])
+  let rosterRows=[],rosterEpoch=0
+  async function loadRoster(){const groupId=codeGroup.value===ALL_GROUPS_ID?homeGroup.value:codeGroup.value; const epoch=++rosterEpoch;rosterRows=[];rosterPicker.replaceChildren(el('option',{value:'',text:'Добавить нового студента'}));rosterField.style.display=groupId?'':'none';if(!groupId)return;try{const rows=await listStudents(groupId);if(epoch!==rosterEpoch)return;rosterRows=rows;for(const st of rows)rosterPicker.append(el('option',{value:st.id,text:st.fullName||st.surname}));}catch(e){if(epoch===rosterEpoch)rosterPicker.append(el('option',{disabled:true,text:'Состав недоступен — можно ввести полное ФИО'}))}}
+  rosterPicker.addEventListener('change',()=>{const st=rosterRows.find(x=>x.id===rosterPicker.value);if(!st)return;codeLabel.value=st.fullName||st.surname||'';if(st.code&&!st.linkedCommander)codeInput.value=st.code;else if(st.linkedCommander){codeInput.value='';showToast('У студента уже есть код командира. Управляйте им ниже.',true)}})
+  codeGroup.addEventListener('change',()=>void loadRoster());homeGroup.addEventListener('change',()=>void loadRoster());void loadRoster()
   const codeRole = el('input', {
     maxlength: '32',
     placeholder: 'Командир / замком (пусто = Староста)',
@@ -1705,10 +1717,12 @@ export function renderAdminPanel() {
   issueForm.append(
     el('p', {
       className: 'muted',
-      text: 'Имя — крупно в профиле; синяя подпись — вместо «Староста». «Все группы» — можно править ДЗ/замены в любой группе (без админ-панели).',
+      text: 'Выдайте командиру личный код: он появится в составе группы и сможет пользоваться дневником. Для доступа ко всем группам отдельно укажите учебную группу.',
     }),
-    el('div', { className: 'field' }, [el('label', { text: 'Группа' }), codeGroup]),
-    el('div', { className: 'field' }, [el('label', { text: 'Код' }), codeInput]),
+    el('div', { className: 'field' }, [el('label', { text: 'Область прав' }), codeGroup]),
+    homeField,
+    rosterField,
+    el('div', { className: 'field' }, [el('label', { text: 'Код' }), codeInput,el('button',{type:'button',className:'btn secondary',text:'Сгенерировать код',onClick:()=>{codeInput.value=newStudentCode()}})]),
     el('div', { className: 'field' }, [el('label', { text: 'Имя' }), codeLabel]),
     el('div', { className: 'field' }, [
       el('label', { text: 'Синяя подпись' }),
@@ -1737,7 +1751,7 @@ export function renderAdminPanel() {
     const where = allGroups ? 'всем группам' : `группе ${g.name}`
     if (!confirm(`Выдать код ${where}?\nИмя: ${name}\nСиняя подпись: ${badge}`)) return
     try {
-      await addStarostaCode(groupId, plain, name, roleTitle)
+      await addStarostaCode(groupId, plain, name, roleTitle, allGroups ? homeGroup.value : '')
       issued.textContent = `Готово. ${name} · ${badge}${allGroups ? ' · все группы' : ''}. Скинь код: ${plain}`
       flash(`Код создан · ${name}${allGroups ? ' · все группы' : ''}`)
       codeInput.value = ''
@@ -1782,6 +1796,7 @@ export function renderAdminPanel() {
             el('span', { className: 'more-role-badge', text: badge }),
           ]),
           el('div', { className: 'code-card-name', text: personName }),
+          row.studentId ? el('p',{className:'muted',text:'Дневник · '+(row.homeGroupName||row.groupName)+' · '+(row.studentName||personName)}) : el('p',{className:'muted',text:'Служебный код · личный дневник не привязан'}),
           el('div', {
             className: codeText ? 'code-card-code' : 'code-card-code is-empty',
             text: codeText || 'код не сохранён — выдайте новый',
@@ -1931,7 +1946,9 @@ export function renderAdminPanel() {
               },
             }),
           )
+          if(row.studentId&&row.homeGroupId)btns.push(el('button',{type:'button',className:'btn secondary',text:'Снять роль',onClick:async()=>{if(!confirm('Снять роль командира? Код сохранится, человек сможет войти как студент.'))return;try{await setStudentRole(row.studentId,'student',row.homeGroupId);flash('Роль снята · личный код сохранён');await paintCodes()}catch(e){flash(e.message,true)}}}))
           card.append(el('div', { className: 'code-card-btns' }, btns))
+          if(!row.studentId){const link=el('details',{},[el('summary',{text:'Связать со студентом'})]);const full=el('input',{placeholder:'Фамилия Имя Отчество',value:personName,maxlength:100});const group=el('select',{'aria-label':'Учебная группа'},groups.map(g=>el('option',{value:g.id,text:g.name})));if(!row.allGroups){group.value=row.groupId;group.disabled=true}const save=el('button',{type:'button',className:'btn',text:'Связать с дневником',onClick:async()=>{if(!confirm('Привязать этот код к указанному студенту? Код и область прав останутся прежними.'))return;save.disabled=true;try{await linkCommanderCode(row.id,group.value,full.value.trim());flash('Связь создана');await paintCodes()}catch(e){flash(e.message,true);save.disabled=false}}});link.append(el('p',{className:'muted',text:'Не создавайте второй код. Действующий код останется тем же.'}),group,full,save);card.append(link)}
         }
 
         codesBox.append(card)
@@ -1946,7 +1963,7 @@ export function renderAdminPanel() {
       el('p', {
         className: 'muted',
         style: 'margin:0 0 10px;font-size:13px',
-        text: 'Ты выдаёшь коды старостам/командирам. На одну группу можно несколько кодов.',
+        text: 'Коды командиров. Один личный код, дневник и права; несколько командиров в группе допустимы.',
       }),
       issueForm,
       codesBox,

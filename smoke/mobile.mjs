@@ -71,3 +71,27 @@ try {
 } finally {
   w.close()
 }
+
+
+// During the winter break the next class is dated, not just called "tomorrow".
+const january = new JSDOM(read('index.html'), {
+  url: 'https://example.test/chuikov-rasp/?now=2026-12-26T20:29',
+  runScripts: 'outside-only',
+  pretendToBeVisual: true,
+}).window
+const januaryErrors = []
+january.addEventListener('error', event => januaryErrors.push(event.message))
+january.matchMedia = q => ({matches: /max-width|prefers-reduced-motion/.test(q), addEventListener() {}, removeEventListener() {}})
+january.scrollTo = january.Element.prototype.scrollTo = january.Element.prototype.scrollIntoView = () => {}
+for (const [k,v] of Object.entries({
+  rasp_selected_group_v3: groupId, rasp_schedule_view_v1: 'session', rasp_schedule_view_picked_v1: '1',
+  rasp_db_v4: JSON.stringify(snap), rasp_offline_snap_v1: JSON.stringify(snap),
+})) january.localStorage.setItem(k,v)
+try {
+  january.eval(read('public/boot-gate.js'))
+  january.eval(read('dist-test/app.js'))
+  await new Promise(resolve => setTimeout(resolve, 750))
+  assert.equal(january.document.querySelector('.agenda-tag')?.textContent, '11 января · Контрольная работа')
+  assert.deepEqual(januaryErrors, [])
+  console.log('✅ Дата ближайшей пары во время зимних каникул')
+} finally { january.close() }

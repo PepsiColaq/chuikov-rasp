@@ -147,9 +147,9 @@ export function renderGradesTab(ctx) {
     )
     return wrap
   }
-  const hasOwn = hasPersonalDiary(session)
+  const hasOwn = hasPersonalDiary(session) && (!session.allGroups || (session.homeGroupId||session.groupId)===ctx.state.groupId)
   const allowed = canGradeGroup(session, ctx.state.groupId)
-  const ownGroup = ctx.getGroup(session.groupId)
+  const ownGroup = ctx.getGroup(session.homeGroupId||session.groupId)
   const selectedGroup = ctx.getGroup(ctx.state.groupId)
   const otherGroup = !!(hasOwn && ownGroup && selectedGroup && ownGroup.id !== selectedGroup.id)
   if (otherGroup) {
@@ -847,7 +847,7 @@ function studentRoles(student, groupId, flash, reload) {
     return el('p', { className: 'muted', text: 'Назначить зама можно в разделе «Профиль → Моя группа».' })
   }
   const row = el('div', { className: 'due-quick role-picker' })
-  for (const [id, label] of [['student','Студент'], ['starosta','Староста'], ['teacher','Преподаватель']]) {
+  for (const [id, label] of [['student','Студент'], ['starosta','Староста']]) {
     if (id === 'teacher' && session.role !== 'admin') continue
     const active = (student.role || 'student') === id
     row.append(el('button', {
@@ -1067,6 +1067,7 @@ export function renderStudentsScreen(opts = {}) {
       if (epoch === loadEpoch && groupId === requestedGroup) {
         loading = false
         paint()
+        if(canManageRoles(groupId)) void paintGroupCodes();else codesBox.replaceChildren()
       }
     }
   }
@@ -1304,8 +1305,6 @@ export function renderStudentsScreen(opts = {}) {
    * не мог выдать доступ, не имея главного админа под рукой.
    */
   const codesBox = el('div', { className: 'students-group-codes' })
-  list.append(codesBox)
-
   const paintGroupCodes = async () => {
     codesBox.replaceChildren()
     let rows = []
@@ -1317,11 +1316,11 @@ export function renderStudentsScreen(opts = {}) {
     }
 
     codesBox.append(
-      el('h3', { className: 'students-archive-title', text: 'Коды группы' }),
+      el('h3', { className: 'students-archive-title', text: 'Коды командиров группы' }),
       el('p', {
         className: 'muted',
         style: 'margin:0 0 8px;font-size:12.5px',
-        text: 'Отдельный код-вход без студента: человек входит и сразу становится старостой с этой подписью.',
+        text: 'Код командира связан со студентом: один вход, личные оценки и права старосты. При снятии роли код остаётся.',
       }),
     )
 
@@ -1361,7 +1360,7 @@ export function renderStudentsScreen(opts = {}) {
       )
     }
 
-    const gName = el('input', { maxlength: '64', placeholder: 'Сидорова' })
+    const gName = el('input', { maxlength: '64', placeholder: 'Фамилия Имя Отчество' })
     const gRole = el('input', { maxlength: '32', placeholder: 'Командир (пусто = Староста)' })
     const gCode = el('input', { maxlength: '64', placeholder: 'Код, от 8 символов', autocomplete: 'off' })
     const gForm = el('form', { className: 'journal-add students-add' })
@@ -1397,17 +1396,15 @@ export function renderStudentsScreen(opts = {}) {
         gName.value = ''
         gRole.value = ''
         gCode.value = ''
-        await paintGroupCodes()
+        await load()
       } catch (err) {
         flash(err.message, true)
       }
     })
     codesBox.append(gForm)
   }
-  if (canManageRoles(groupId)) void paintGroupCodes()
-
   paintHead()
-  box.append(head, list)
+  box.append(head,list,codesBox)
   void load()
   return box
 }

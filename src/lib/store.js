@@ -1,3 +1,4 @@
+import { createVisitTracker } from './visit-tracking.js'
 import {
   hashAccessCode,
   timingSafeEqual,
@@ -1947,6 +1948,8 @@ export async function validateRemoteSession() {
           ? sanitizeText(payload.roleTitle || payload.roletitle || payload.role_title || '', 32)
           : s.roleTitle || '',
       codeId: payload.codeId || payload.codeid || s.codeId || null,
+      studentId: Object.hasOwn(payload,'studentId') ? payload.studentId : s.studentId || null,
+      homeGroupId: Object.hasOwn(payload,'homeGroupId') ? payload.homeGroupId : s.homeGroupId || null,
       avatarUrl:
         payload.avatarUrl != null || payload.avatarurl != null
           ? sanitizeText(payload.avatarUrl || payload.avatarurl || '', 500)
@@ -2245,6 +2248,8 @@ export async function loginWithCode(code, groupIdHint = null, who = '') {
           if (Array.isArray(p)) p = p[0]
           if (p && typeof p === 'object') {
             session.codeId = p.codeId || p.codeid || session.codeId
+            session.studentId = p.studentId || null
+            session.homeGroupId = p.homeGroupId || null
             session.avatarUrl = sanitizeText(p.avatarUrl || p.avatarurl || '', 500)
             session.label = sanitizeText(p.label != null ? p.label : session.label, 64)
             session.roleTitle = sanitizeText(
@@ -2974,7 +2979,7 @@ export async function deactivateGroup(groupId) {
   return { ok: true, id: groupId, name: g.name }
 }
 
-export async function addStarostaCode(groupId, newCode, label = '', roleTitle = '') {
+export async function addStarostaCode(groupId, newCode, label = '', roleTitle = '', homeGroupId = '') {
   const session = getSession()
   if (!session) throw new Error('Сначала войди')
   const canIssue =
@@ -2998,12 +3003,11 @@ export async function addStarostaCode(groupId, newCode, label = '', roleTitle = 
 
   if (supabaseConfigured) {
     if (!session.token) throw new Error('Нет связи с общей базой — обнови страницу и войди снова')
-    const { data, error } = await supabase.rpc('rasp_add_starosta_code', {
+    const { data, error } = await supabase.rpc(allGroups && homeGroupId ? 'rasp_issue_global_commander' : 'rasp_add_starosta_code', {
       p_token: session.token,
-      p_group_id: allGroups ? ALL_GROUPS_ID : groupId,
       p_code: code,
-      p_label: note,
       p_role_title: title,
+      ...(allGroups && homeGroupId ? {p_full_name:note,p_home_group:homeGroupId} : {p_group_id:allGroups ? ALL_GROUPS_ID : groupId,p_label:note}),
     })
     if (error) throw new Error(rpcErrorMessage(error))
     return data
@@ -3048,6 +3052,14 @@ export async function addStarostaCode(groupId, newCode, label = '', roleTitle = 
  * Коды группы. Админ видит все, староста и куратор — только свои
  * (сервер сам ограничивает выборку, см. rasp_list_starosta_codes).
  */
+export async function linkCommanderCode(codeId,groupId,fullName) {
+  const session=getSession()
+  if(session?.role!=='admin'||!session.token||!supabaseConfigured) throw new Error('Нужен администратор')
+  const {data,error}=await supabase.rpc('rasp_link_commander_code',{p_token:session.token,p_code_id:codeId,p_group_id:groupId,p_full_name:fullName})
+  if(error)throw new Error(rpcErrorMessage(error))
+  return data
+}
+
 export async function listStarostaCodes() {
   const session = getSession()
   if (!session) throw new Error('Сначала войди')
@@ -3079,6 +3091,10 @@ export async function listStarostaCodes() {
         groupId: allGroups ? ALL_GROUPS_ID : r.groupId || r.group_id,
         groupName: allGroups ? 'Все группы' : r.groupName || r.group_name || '',
         allGroups,
+        studentId:r.studentId||null,
+        studentName:r.studentName||'',
+        homeGroupId:r.homeGroupId||null,
+        homeGroupName:r.homeGroupName||'',
         label: r.label || '',
         roleTitle: r.roleTitle || r.roletitle || r.role_title || '',
         code: r.code || r.code_plain || '',
@@ -3559,7 +3575,6 @@ export function getAudit(limit = 50) {
 }
 
 const VISITOR_KEY = 'rasp_vid_v1'
-const TRACKED_SESSION_KEY = 'rasp_tracked_session'
 
 export function getVisitorId() {
   try {
@@ -3574,27 +3589,21 @@ export function getVisitorId() {
   }
 }
 
-function visitorId() {
-  return getVisitorId()
+const visitTracker = createVisitTracker({
+  rpc: (name, args) => supabase.rpc(name, args),
+  visitorId: getVisitorId,
+})
+
+/** Once per browser tab per day; no personal account information. */
+export function trackVisit(groupId = null) {
+  if (!supabaseConfigured || !supabase) return
+  return visitTracker.trackVisit(groupId)
 }
 
-/** Один раз за сессию вкладки — анонимный счётчик посещений */
-export async function trackVisit(groupId = null) {
-  if (!supabaseConfigured || !supabase) return
-  try {
-    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(TRACKED_SESSION_KEY)) {
-      return
-    }
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.setItem(TRACKED_SESSION_KEY, '1')
-    }
-    await supabase.rpc('rasp_track_visit', {
-      p_visitor_id: visitorId(),
-      p_group_id: groupId || null,
-    })
-  } catch {
-    /* ignore — статистика не критична */
-  }
+/** A group change updates the visit's anonymous group without another hit. */
+export function trackGroupSelection(groupId) {
+  if (!groupId || !supabaseConfigured || !supabase) return
+  return visitTracker.trackGroupSelection(groupId)
 }
 
 const CLEANUP_LOCAL_KEY = 'rasp_cleanup_ping_v1'

@@ -14,7 +14,7 @@ import { clearCascadeAnim } from '../screens/more.js'
 import { homeProgramKind } from '../features/news.js'
 import { UI_FEEL, flash, hapticTap, motionOk } from '../lib/ui-feedback.js'
 import { shortPersonName } from '../lib/time.js'
-import { getGroup, getSemesterLabel, getSession, isSiteEnabled, logout, refreshNews } from '../lib/store.js'
+import { getGroup, getSemesterLabel, getSession, isSiteEnabled, logout, refreshNews, trackGroupSelection } from '../lib/store.js'
 import { isHwLightboxOpen } from '../features/lightbox.js'
 import { studyGroupTarget } from '../lib/journal.js'
 import { el } from '../lib/security.js'
@@ -99,7 +99,8 @@ function playNavEntrance(id, direction) {
 }
 
 function returnToStudyGroup() {
-  const target = studyGroupTarget(getSession(), state.groupId)
+  const owner=getSession()
+  const target = owner?.homeGroupId || studyGroupTarget(owner, state.groupId)
   if (!target || target === state.groupId || !getGroup(target)) return false
   selectGroup(target, { tab: 'grades', cascade: false })
   flash('Учёба · ' + getGroup(target).name)
@@ -405,6 +406,7 @@ export function renderTop(group) {
 
 export function selectGroup(id, { tab = 'schedule', cascade = true } = {}) {
   state.groupId = id
+  void trackGroupSelection(id)
   state.prevGroupId = ''
   state.showPastExams = false
   state.hwFilterDate = ''

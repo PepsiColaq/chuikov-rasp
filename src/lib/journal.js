@@ -36,7 +36,7 @@ export function hasPersonalDiary(session) {
 }
 export function canGradeGroup(session, groupId) {
   if (!session || !groupId) return false
-  if (hasPersonalDiary(session) && session.groupId !== groupId) return false
+  if (hasPersonalDiary(session) && !session.allGroups && (session.homeGroupId||session.groupId) !== groupId) return false
   if (sessionCanWriteGroup(session, groupId)) return true
   return !!session.token && journalCapabilityCache.get(journalCapabilityKey(session, groupId))?.allowed === true
 }
@@ -44,7 +44,7 @@ export function canGradeGroup(session, groupId) {
 // A deputy can have a student session. The server remains the source of truth.
 export async function resolveJournalEditor(session, groupId) {
   if (!session?.token || !groupId) return false
-  if (hasPersonalDiary(session) && session.groupId !== groupId) return false
+  if (hasPersonalDiary(session) && !session.allGroups && (session.homeGroupId||session.groupId) !== groupId) return false
   if (sessionCanWriteGroup(session, groupId)) return true
   if (!supabaseConfigured || !supabase) return false
   const key = journalCapabilityKey(session, groupId)
@@ -76,7 +76,7 @@ export async function listStudents(groupId) {
 
 // Просмотр расписания другой группы не меняет принадлежность аккаунта.
 export function canWriteHomeworkGroup(session, groupId) {
-  if (!session || !groupId || (hasPersonalDiary(session) && session.groupId !== groupId)) return false
+  if (!session || !groupId || (hasPersonalDiary(session) && !session.allGroups && (session.homeGroupId||session.groupId) !== groupId)) return false
   if (sessionCanWriteGroup(session, groupId)) return true
   const cached = journalCapabilityCache.get(journalCapabilityKey(session, groupId))
   return cached?.allowed === true || cached?.capability === 'hw'
@@ -91,8 +91,9 @@ export async function resolveHomeworkEditor(session, groupId) {
 // The selected timetable group may differ from the account's study group.
 export function studyGroupTarget(session, selected) {
   if (!session) return selected
+  if(session.allGroups && session.role==='starosta') return selected
   if (hasPersonalDiary(session) || ['student', 'starosta', 'deputy'].includes(session.role)) {
-    return session.groupId || selected
+    return session.homeGroupId || session.groupId || selected
   }
   if (session.role === 'curator' && !canGradeGroup(session, selected)) {
     return accountGroup(session, selected) || selected
@@ -102,7 +103,8 @@ export function studyGroupTarget(session, selected) {
 
 export function accountGroup(session, selected) {
   if (!session) return ''
-  if (hasPersonalDiary(session)) return session.groupId || ''
+  if(session.allGroups && session.role==='starosta') return selected || session.homeGroupId || ''
+  if (hasPersonalDiary(session)) return session.homeGroupId || session.groupId || ''
   if (session.role === 'curator') {
     if (selected && sessionCanWriteGroup(session, selected)) return selected
     return session.curatorGroupIds?.[0] || session.groupId || ''
@@ -149,7 +151,7 @@ export async function groupmates(groupId) {
 /** Студент сохраняет свои контакты. Пустые строки допустимы — это «не хочу указывать». */
 export async function setMyContacts({ phone = '', email = '', telegram = '', visible = false } = {}) {
   const session = getSession()
-  if (!hasPersonalDiary(session) || !session.groupId) throw new Error('Войди по личному коду.')
+  if (!hasPersonalDiary(session) || !(session.homeGroupId||session.groupId)) throw new Error('Войди по личному коду.')
   return rpc('rasp_set_my_contacts', {
     p_token: session?.token,
     p_phone: phone,

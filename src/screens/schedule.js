@@ -1821,12 +1821,31 @@ export function renderHwTab() {
       text: `За ${weekRangeLabel(visibleTeachingDays(group).at(-1)).toLowerCase()}`,
     }),
   ])
+  const selected = HW_TAB_BY_DAY && state.hwFilterDate === dateForWeekday(visibleWeekDay(visibleTeachingDays(group), state.day))
+  if (selected) {
+    panel.classList.add('hw-filtered')
+    panel.append(el('button', {
+      type: 'button', className: 'hw-week-reset mobile-only',
+      text: 'Все задания за неделю · ' + list.length,
+      onClick: () => {
+        state.hwFilterDate = ''
+        if (!swapHomework(panel.previousElementSibling, -1, false)) render({ force: true })
+      },
+    }))
+    if (!list.some((item) => item.dueDate === state.hwFilterDate)) {
+      panel.append(el('div', { className: 'empty hw-empty mobile-only' }, [
+        icon('complete', 34), 'На ' + dayLabel(state.hwFilterDate) + ' заданий нет.',
+      ]))
+    }
+  }
   if (!list.length) {
-    panel.append(
-      el('div', {
-        className: 'empty hw-empty',
-      }, [icon('complete', 36), 'На этой неделе заданий пока нет.']),
-    )
+    // Даже в пустой неделе выбор дня и возврат ко всей неделе работают так же,
+    // как в неделе с заданиями. Не дублируем пустую карточку при фильтре.
+    if (!selected || !mobileLayout()) {
+      panel.append(
+        el('div', { className: 'empty hw-empty' }, [icon('complete', 36), 'На этой неделе заданий пока нет.']),
+      )
+    }
     return panel
   }
 
@@ -1844,23 +1863,6 @@ export function renderHwTab() {
   }
 
   const byDay = new Map()
-  const selected = state.hwFilterDate === dateForWeekday(visibleWeekDay(visibleTeachingDays(group), state.day))
-  if (selected) {
-    panel.classList.add('hw-filtered')
-    panel.append(el('button', {
-      type: 'button', className: 'hw-week-reset mobile-only',
-      text: 'Все задания за неделю · ' + list.length,
-      onClick: () => {
-        state.hwFilterDate = ''
-        if (!swapHomework(panel.previousElementSibling, -1, false)) render({ force: true })
-      },
-    }))
-    if (!list.some((item) => item.dueDate === state.hwFilterDate)) {
-      panel.append(el('div', { className: 'empty hw-empty mobile-only' }, [
-        icon('complete', 34), 'На ' + dayLabel(state.hwFilterDate) + ' заданий нет.',
-      ]))
-    }
-  }
   for (const h of list) {
     const key = h.dueDate || ''
     if (!byDay.has(key)) byDay.set(key, [])
