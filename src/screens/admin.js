@@ -1171,11 +1171,11 @@ export function renderAdminPanel() {
             text: 'Посещения (анонимно)',
           }),
           el('div', {
-            text: `Сегодня: ${st.todayUnique ?? st.todayunique ?? 0} чел. · ${st.todayHits ?? st.todayhits ?? 0} заходов`,
+            text: `Сегодня: ${st.todayUnique ?? st.todayunique ?? 0} брауз. · ${st.todayHits ?? st.todayhits ?? 0} заходов`,
           }),
-          el('div', { text: `Вчера: ${st.yesterdayUnique ?? st.yesterdayunique ?? 0} чел.` }),
-          el('div', { text: `За 7 дней: ${st.last7Unique ?? st.last7unique ?? 0} чел.` }),
-          el('div', { text: `За 30 дней: ${st.last30Unique ?? st.last30unique ?? 0} чел.` }),
+          el('div', { text: `Вчера: ${st.yesterdayUnique ?? st.yesterdayunique ?? 0} брауз.` }),
+          el('div', { text: `За 7 дней: ${st.last7Unique ?? st.last7unique ?? 0} брауз.` }),
+          el('div', { text: `За 30 дней: ${st.last30Unique ?? st.last30unique ?? 0} брауз.` }),
           el('p', {
             className: 'muted',
             style: 'margin:8px 0 0;font-size:12px',

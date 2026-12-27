@@ -56,4 +56,16 @@ try {
   await db.exec(migration)
   assert.equal((await value("select count(*)::int as v from public.site_visits")).v,7)
   console.log('PASS group stats: exactly one group per anonymous browser/period, no extra selection hits, invalid groups ignored, admin token only, raw table inaccessible, migration idempotent')
+  const reset=readFileSync(new URL('../supabase/v221_group_usage_reset.sql',import.meta.url),'utf8')
+  await db.exec(reset)
+  let fresh=(await value("select public.rasp_site_stats('admin-good') as v")).v
+  assert.equal(fresh.last7Unique,4);assert.deepEqual(fresh.groupUsage,[]);assert.ok(fresh.groupUsageSince)
+  assert.equal((await value("select count(*)::int as v from public.site_visits")).v,7)
+  await q('SELECT public.rasp_track_group_selection($1,$2)',['browser-A','g1'])
+  await q('SELECT public.rasp_track_visit($1,$2)',['browser-C',null])
+  fresh=(await value("select public.rasp_site_stats('admin-good') as v")).v
+  assert.equal(fresh.last7Unique,4);assert.equal(fresh.groupUsage.length,1);assert.equal(fresh.groupUsage[0].groupId,'g1');assert.equal(fresh.groupUsage[0].last7Unique,1)
+  await db.exec(reset)
+  assert.equal((await value("select public.rasp_site_stats('admin-good') as v")).v.groupUsage[0].last7Unique,1)
+  console.log('PASS group-only reset, historical totals retained, only actual new selection counted')
 } finally { await db.close() }

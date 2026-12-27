@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 const sw=readFileSync(new URL('../public/sw.js',import.meta.url),'utf8')
-const S='/chuikov-rasp/',CACHE='rasp-shell-v220',OLD='rasp-shell-v216'
+const S='/chuikov-rasp/',CACHE='rasp-shell-v221',OLD='rasp-shell-v216'
 const html='<html><script src="/chuikov-rasp/assets/new.js"></script><script src="/chuikov-rasp/boot-gate.js"></script><link href="/chuikov-rasp/assets/new.css" rel="stylesheet"></html>'
 const oldHtml='<html><script src="/chuikov-rasp/assets/old.js"></script></html>'
 const maps=new Map(),key=x=>typeof x==='string'?x:x.url

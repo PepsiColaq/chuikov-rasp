@@ -16,6 +16,9 @@ export function renderGroupUsage(stats) {
     el('h3', { text: 'Посещения по группам' }),
     el('p', { className: 'muted', text: 'Последняя выбранная группа каждого браузера за период.' }),
   )
+  const since=stats?.groupUsageSince||stats?.groupusagesince
+  const start=since?new Date(since):null
+  if(start&&!Number.isNaN(start.getTime()))root.append(el('p',{className:'muted',text:'Новый учёт с '+start.toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'})}))
   if (!Array.isArray(source)) {
     root.append(el('p', { className: 'muted', text: 'Статистика по группам пока недоступна.' }))
     return root
