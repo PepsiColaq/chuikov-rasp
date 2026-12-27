@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 import {JSDOM} from 'jsdom'
 import { publicCache } from '../src/lib/public-cache.js'
-import { semesterResult } from '../src/lib/semester-card.js'
+import { sessionProgress } from '../src/lib/session-completion.js'
 
 const read = f=>readFileSync(new URL('../'+f,import.meta.url),'utf8')
 let calls = 0
@@ -20,11 +20,38 @@ assert.equal(await get('rpc/rasp_session',{method:'POST'}),'5')
 assert.equal(await get('homework?a=1'),'6')
 cached.clear()
 assert.equal(await get('homework?a=1'),'7')
-const marks = [{date:'2026-03-01',grade:2},{date:'2026-12-01',grade:5,subject:'А',comment:'hidden'},
-  {date:'2027-01-11',grade:4,subject:'А'},{date:'2027-02-01',attendance:'present'}]
-assert.deepEqual(semesterResult(marks,''),{term:'2026–2027 · 1 семестр',average:'4,50',subjects:1,count:2,fives:1})
-assert.equal(semesterResult(marks,'2025–2026 · 2 семестр').average,'2,00')
-assert.equal(semesterResult([],''),null)
+
+const schedule = [
+  {date:'2026-12-01',start:'09:00',end:'10:10',subject:'A',kind:'Зачёт'},
+  {date:'2027-01-11',start:'11:50',end:'13:00',subject:'B',kind:'Экзамен'},
+  {date:'2027-01-12',start:'09:00',end:'10:10',subject:'C',kind:'Контрольная работа'},
+  {date:'2027-01-13',start:'09:00',end:'10:10',subject:'A',kind:'Консультация'}
+]
+const marks = [
+  {date:'2026-12-01',start:'09:00',grade:5,subject:'A',sessionKind:'Зачёт'},
+  {date:'2026-12-02',grade:5,subject:'C',sessionKind:''},
+  {date:'2027-01-11',start:'11:50',grade:5,subject:'B',sessionKind:'Экзамен'},
+  {date:'2027-01-12',start:'09:00',attendance:'present',subject:'C',sessionKind:'Контрольная работа'}
+]
+const partial=sessionProgress(marks,schedule,'','2027-01-15',600)
+assert.equal(partial.completed,2);assert.equal(partial.total,3);assert.equal(partial.ready,false)
+const complete=[...marks,{date:'2027-01-12',start:'09:00',grade:2,subject:'C',sessionKind:'Контрольная работа'}]
+assert.equal(sessionProgress(complete,schedule,'','2027-01-12',609).ready,false)
+assert.equal(sessionProgress(complete,schedule,'','2027-01-12',610).ready,true)
+assert.equal(sessionProgress(complete,schedule,'','2027-01-15',600).result.average,'4,00')
+assert.equal(sessionProgress(complete,schedule,'2025–2026 · 2 семестр','2027-01-15',600).ready,false)
+assert.equal(sessionProgress(complete,[],'','2027-01-15',600).ready,false)
+const absent=[...marks,{date:'2027-01-12',start:'09:00',attendance:'absent',subject:'C',sessionKind:'Контрольная работа'}]
+const n=sessionProgress(absent,schedule,'','2027-01-15',600)
+assert.equal(n.ready,true);assert.equal(n.result.average,'5,00');assert.equal(n.result.awardScore,'4,00');assert.equal(n.result.absent,1)
+const sick=[...marks,{date:'2027-01-12',start:'09:00',attendance:'sick',subject:'C',sessionKind:'Контрольная работа'}]
+assert.equal(sessionProgress(sick,schedule,'','2027-01-15',600).ready,false)
+const duplicate=[...complete,{date:'2027-01-12',start:'09:00',grade:4,subject:'C',sessionKind:'Контрольная работа',at:'2027-01-12T11:30:00Z'}]
+assert.equal(sessionProgress(duplicate,schedule,'','2027-01-15',600).result.count,3)
+assert.equal(sessionProgress(duplicate,schedule,'','2027-01-15',600).result.average,'4,67')
+const pd3=JSON.parse(read('smoke/session-snap.json')).sessionLessons.filter(s=>s.groupId==='g_0903_пд3')
+const pd3Progress=sessionProgress(pd3.slice(0,5).map(s=>({...s,grade:5,sessionKind:s.kind})),pd3,'','2026-12-27',1200)
+assert.equal(pd3Progress.total,14);assert.equal(pd3Progress.completed,5);assert.equal(pd3Progress.endDate,'2027-01-15');assert.equal(pd3Progress.ready,false)
 for (const rank of SEMESTER_RANKS) assert.equal(semesterAward(rank.min).title,rank.title)
 assert.equal(SEMESTER_RANKS.length,14)
 assert.equal(semesterAward('4,50').stars,3)

@@ -1,4 +1,6 @@
 import { recapButton } from './lib/semester-card.js'
+import { sessionProgress } from './lib/session-completion.js'
+import { nowMinutesOfDay } from './lib/time.js'
 import { sessionLessonsForGroup } from './lib/store.js'
 import { icon, subjectLabel } from './lib/mobile-ui.js'
 import { diarySubjectKey, marksSummary, scoreText, summarizeMarks } from './lib/diary.js'
@@ -305,7 +307,8 @@ function renderStudentDiary(ctx) {
   const body = el('div', { className: 'diary-body' })
   const tabs = [['current', 'Оценки'], ['session', 'Сессия'], ['final', 'Прогноз']]
   let mode = tabs.some(([id]) => id === ctx.state.gradesMode) ? ctx.state.gradesMode : 'current'
-  const ownGroupId = getSession()?.groupId
+  const ownSession = getSession()
+  const ownGroupId = ownSession?.homeGroupId || ownSession?.groupId
   const ownToken = getSession()?.token
   let records = []
   let loaded = false
@@ -340,8 +343,11 @@ function renderStudentDiary(ctx) {
     const rows = mode === 'session' ? period.filter(row => row.sessionKind) : period
     const stats = summarizeMarks(rows)
     stats.subjects.sort((a, b) => a.name.localeCompare(b.name, 'ru'))
-    summary.hidden = !rows.length
+    const progress = mode === 'session' ? sessionProgress(records,sessionLessonsForGroup(ownGroupId),filter.value,ctx.todayISO(),nowMinutesOfDay()) : null
+    const recap = progress && recapButton(progress)
+    summary.hidden = !rows.length && !recap
     if (!rows.length) {
+      if (recap) summary.replaceChildren(recap)
       body.replaceChildren(el('div', { className: 'card diary-empty' }, [
         el('h3', { text: mode === 'session' ? 'В сессии пока нет записей' : 'В выбранном периоде пока нет записей' }),
         el('p', { className: 'muted', text: mode === 'session' ? 'Здесь появятся отметки сессионных занятий.' : 'Выбери другой период обучения или дождись новых отметок.' }),
@@ -349,9 +355,8 @@ function renderStudentDiary(ctx) {
       return
     }
     summary.replaceChildren(marksSummary(stats, mode === 'final'))
-    const recap = mode === 'current' && recapButton(period, filter.value)
     if (recap) summary.append(recap)
-    if (mode === 'session') paintSession(ctx, body, rows)
+    if (mode === 'session') paintSession(ctx, body, rows, progress)
     else if (mode === 'final') paintFinal(body, stats.subjects)
     else paintDiary(ctx, body, stats.subjects)
   }
@@ -359,7 +364,7 @@ function renderStudentDiary(ctx) {
   // Повторные переключения работают и без сети. Свежие данные приходят
   // при обновлении панели, как и для остальных разделов «Учёбы».
   listMyMarks().then(rows => {
-    if (!wrap.isConnected || getSession()?.groupId !== ownGroupId || getSession()?.token !== ownToken) return
+    if (!wrap.isConnected || (getSession()?.homeGroupId || getSession()?.groupId) !== ownGroupId || getSession()?.token !== ownToken) return
     const group = ownGroupId
     const exams = group ? sessionLessonsForGroup(group) : []
     records = rows.map(row => {
@@ -388,12 +393,10 @@ function renderStudentDiary(ctx) {
   return wrap
 }
 
-function paintSession(ctx, body, rows) {
+function paintSession(ctx, body, rows, progress) {
   const list = el('div', { className: 'card subject-list' })
-  const grades = rows.filter(row => Number(row.grade) >= 2 && Number(row.grade) <= 5)
-  const subjects = new Set(grades.map(row => diarySubjectKey(row.subject)))
-  if (subjects.size >= 2 && grades.every(row => Number(row.grade) === 5)) {
-    body.replaceChildren(el('div', { className: 'diary-honor', text: 'Только пятёрки за сессию · ' + grades.length + ' ' + plural(grades.length) }), list)
+  if (progress?.ready && progress.result.subjects >= 2 && !progress.result.absent && progress.result.fives === progress.result.count) {
+    body.replaceChildren(el('div', { className: 'diary-honor', text: 'Только пятёрки за сессию · ' + progress.result.count + ' ' + plural(progress.result.count) }), list)
   } else body.replaceChildren(list)
   for (const row of [...rows].sort((a,b) => (b.date + b.start).localeCompare(a.date + a.start))) {
     const grade = Number(row.grade)

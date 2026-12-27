@@ -260,6 +260,7 @@ export function renderStudyTab() {
     el('button', {
       type: 'button',
       className: `study-tab${mode === id ? ' is-on' : ''}`,
+      'aria-pressed': String(mode === id),
       text: label,
       onClick: () => {
         if (mode === id) return

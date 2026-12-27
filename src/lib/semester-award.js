@@ -1,5 +1,5 @@
 // A playful semester keepsake, not an official uniform or rank.
-export const SEMESTER_RANKS = [{"min":2,"title":"\u041a\u0443\u0440\u0441\u0430\u043d\u0442 \u0441\u0435\u043c\u0435\u0441\u0442\u0440\u0430","field":"cadet","lanes":0,"kind":"cadet","marks":[]},{"min":2.3,"title":"\u041c\u043b\u0430\u0434\u0448\u0438\u0439 \u0441\u0435\u0440\u0436\u0430\u043d\u0442","field":"junior","lanes":0,"kind":"bar","marks":[[0,139,14],[0,183,14]]},{"min":2.7,"title":"\u0421\u0435\u0440\u0436\u0430\u043d\u0442","field":"junior","lanes":0,"kind":"bar","marks":[[0,95,14],[0,139,14],[0,183,14]]},{"min":3,"title":"\u0421\u0442\u0430\u0440\u0448\u0438\u0439 \u0441\u0435\u0440\u0436\u0430\u043d\u0442","field":"junior","lanes":0,"kind":"bar","marks":[[0,139,34]]},{"min":3.2,"title":"\u041f\u0440\u0430\u043f\u043e\u0440\u0449\u0438\u043a","field":"junior","lanes":0,"kind":"star","marks":[[0,160,29],[0,54,29]]},{"min":3.4,"title":"\u0421\u0442\u0430\u0440\u0448\u0438\u0439 \u043f\u0440\u0430\u043f\u043e\u0440\u0449\u0438\u043a","field":"junior","lanes":0,"kind":"star","marks":[[0,165,29],[0,65,29],[0,-30,29]]},{"min":3.6,"title":"\u041c\u043b\u0430\u0434\u0448\u0438\u0439 \u043b\u0435\u0439\u0442\u0435\u043d\u0430\u043d\u0442","field":"officer","lanes":1,"kind":"star","marks":[[0,147,29]]},{"min":3.75,"title":"\u041b\u0435\u0439\u0442\u0435\u043d\u0430\u043d\u0442","field":"officer","lanes":1,"kind":"star","marks":[[-51,152,29],[51,152,29]]},{"min":3.85,"title":"\u0421\u0442\u0430\u0440\u0448\u0438\u0439 \u043b\u0435\u0439\u0442\u0435\u043d\u0430\u043d\u0442","field":"officer","lanes":1,"kind":"star","marks":[[-51,165,29],[51,165,29],[0,65,29]]},{"min":4,"title":"\u041a\u0430\u043f\u0438\u0442\u0430\u043d \u0437\u0430\u0447\u0451\u0442\u043e\u0432","field":"officer","lanes":1,"kind":"star","marks":[[-51,165,29],[51,165,29],[0,65,29],[0,-31,29]]},{"min":4.15,"title":"\u041c\u0430\u0439\u043e\u0440 \u0437\u0430\u0447\u0451\u0442\u043e\u0432","field":"officer","lanes":2,"kind":"star","marks":[[0,147,44]]},{"min":4.3,"title":"\u041f\u043e\u0434\u043f\u043e\u043b\u043a\u043e\u0432\u043d\u0438\u043a","field":"officer","lanes":2,"kind":"star","marks":[[-55,152,44],[55,152,44]]},{"min":4.5,"title":"\u041f\u043e\u043b\u043a\u043e\u0432\u043d\u0438\u043a \u0437\u0430\u0447\u0451\u0442\u043e\u0432","field":"officer","lanes":2,"kind":"star","marks":[[-55,165,44],[55,165,44],[0,49,44]]},{"min":4.85,"title":"\u0413\u0435\u043d\u0435\u0440\u0430\u043b \u043e\u0442\u043b\u0438\u0447\u043d\u0438\u043a\u043e\u0432","field":"general","lanes":0,"kind":"star","marks":[[0,112,65]]}]
+export const SEMESTER_RANKS = [{"min":2,"title":"Курсант","field":"cadet","lanes":0,"kind":"cadet","marks":[]},{"min":2.3,"title":"Младший сержант","field":"junior","lanes":0,"kind":"bar","marks":[[0,139,14],[0,183,14]]},{"min":2.7,"title":"Сержант","field":"junior","lanes":0,"kind":"bar","marks":[[0,95,14],[0,139,14],[0,183,14]]},{"min":3,"title":"Старший сержант","field":"junior","lanes":0,"kind":"bar","marks":[[0,139,34]]},{"min":3.2,"title":"Прапорщик","field":"junior","lanes":0,"kind":"star","marks":[[0,160,29],[0,54,29]]},{"min":3.4,"title":"Старший прапорщик","field":"junior","lanes":0,"kind":"star","marks":[[0,165,29],[0,65,29],[0,-30,29]]},{"min":3.6,"title":"Младший лейтенант","field":"officer","lanes":1,"kind":"star","marks":[[0,147,29]]},{"min":3.75,"title":"Лейтенант","field":"officer","lanes":1,"kind":"star","marks":[[-51,152,29],[51,152,29]]},{"min":3.85,"title":"Старший лейтенант","field":"officer","lanes":1,"kind":"star","marks":[[-51,165,29],[51,165,29],[0,65,29]]},{"min":4,"title":"Капитан","field":"officer","lanes":1,"kind":"star","marks":[[-51,165,29],[51,165,29],[0,65,29],[0,-31,29]]},{"min":4.15,"title":"Майор","field":"officer","lanes":2,"kind":"star","marks":[[0,147,44]]},{"min":4.3,"title":"Подполковник","field":"officer","lanes":2,"kind":"star","marks":[[-55,152,44],[55,152,44]]},{"min":4.5,"title":"Полковник","field":"officer","lanes":2,"kind":"star","marks":[[-55,165,44],[55,165,44],[0,49,44]]},{"min":4.85,"title":"Генерал-майор","field":"general","lanes":0,"kind":"star","marks":[[0,112,65]]}]
 export function semesterAward(average) {
   const score = Number(String(average).replace(',', '.'))
   const rank = SEMESTER_RANKS.filter(r=>score>=r.min).at(-1) || SEMESTER_RANKS[0]
@@ -180,14 +180,14 @@ function background(result) {
   c.strokeRect(32,32,1016,1286)
   for(let i=0;i<90;i++) disc(c,60+(i*463)%955,165+(i*283)%595,1+i%3,'#ffde9427')
   text(c,'К О Л Л Е Д Ж   Ч У Й К О В А',540,106,32,'#ffdb98')
-  text(c,result.term,540,165,36,'#eee0d5',480)
+  text(c,'Сессия · '+result.term,540,165,36,'#eee0d5',480)
   line(c,[[95,998],[985,998]],border,2)
   const metrics = [[result.average,'Средний балл'],[result.count,'Оценок'],[result.fives,'Пятёрок']]
   metrics.forEach(([value,label],i)=>{
     text(c,value,235+305*i,1110,77)
     text(c,label,235+305*i,1169,34,'#d4cbd0',450)
   })
-  text(c,'Игровое звание · Неофициально · Предметов: '+result.subjects,540,1264,30,'#c7bac0',460)
+  text(c,'Неофициально · Предметов: '+result.subjects+(result.absent? ' · Н: '+result.absent+' · Игровой балл '+result.awardScore:''),540,1264,30,'#c7bac0',460)
   return img
 }
 
@@ -257,7 +257,7 @@ function atmosphere(c, branch, ms) {
 }
 export function awardScene(canvas,result) {
   const c=canvas.getContext('2d')
-  const award=semesterAward(result.average)
+  const award=semesterAward(result.awardScore ?? result.average)
   const bg=background(result)
   const cloth=fabric(award)
   const branch=laurel()
@@ -329,7 +329,7 @@ export function awardScene(canvas,result) {
     c.save()
     c.globalAlpha=enter
     text(c,award.title,540,895+30*(1-enter),award.title.length>20?64:75,metal,720)
-    text(c,'М О Й   С Е М Е С Т Р',540,962,29,'#efc998')
+    text(c,'И Г Р О В О Е   З В А Н И Е',540,962,29,'#efc998')
     c.restore()
   }
   return {frame,duration,award}

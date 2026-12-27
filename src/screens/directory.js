@@ -154,10 +154,11 @@ export function renderTeachersTab() {
   const mode = state.teacherMode === 'room' ? 'room' : 'teacher'
   const panel = el('div', { className: 'panel' })
 
-  const switchRow = el('div', { className: 'due-quick' }, [
+  const switchRow = el('div', { className: 'study-tabs' }, [
     el('button', {
       type: 'button',
-      className: `chip${mode === 'teacher' ? ' chip-active' : ''}`,
+      className: `study-tab${mode === 'teacher' ? ' is-on' : ''}`,
+      'aria-pressed': String(mode === 'teacher'),
       text: 'Преподаватель',
       onClick: () => {
         if (mode === 'teacher') return
@@ -167,7 +168,8 @@ export function renderTeachersTab() {
     }),
     el('button', {
       type: 'button',
-      className: `chip${mode === 'room' ? ' chip-active' : ''}`,
+      className: `study-tab${mode === 'room' ? ' is-on' : ''}`,
+      'aria-pressed': String(mode === 'room'),
       text: 'Аудитория',
       onClick: () => {
         if (mode === 'room') return
@@ -176,7 +178,7 @@ export function renderTeachersTab() {
       },
     }),
   ])
-  panel.append(el('div', { className: 'card teacher-search teacher-mode' }, [switchRow]))
+  panel.append(el('div', { className: 'study-head teacher-mode' }, [switchRow]))
 
   panel.append(mode === 'room' ? renderRoomSearch() : renderTeacherSearch())
   return panel

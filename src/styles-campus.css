@@ -9,7 +9,7 @@ html[data-theme=dark] .agenda-details { color: #e5e5ea; }
 html[data-theme=dark] .agenda-foot { border-color:#ffffff21; color:#d5d6db; }
 html[data-theme=dark] .agenda-progress span { background:var(--accent); }
 html[data-theme=dark] .score-summary { background:linear-gradient(105deg,#242529,var(--surface) 66%); }
-html[data-theme=dark] :is(.more-row-ico,.home-tile .tile-symbol,.chip:not(.active),.mobile-theme) {
+html[data-theme=dark] :is(.more-row-ico,.home-tile .tile-symbol,.chip:not(.active):not(.chip-active),.mobile-theme) {
   background:var(--well);
 }
 html[data-theme=dark] .more-row-ico { color:#d2d3d8; }
@@ -146,3 +146,35 @@ html[data-theme=dark] .class-countdown { color:var(--accent); }
   content:''; height:3px; align-self:center; width:34px; background:var(--line); border-radius:4px;
 }
 .recap .recap-actions:first-of-type {justify-content:center;}
+
+
+/* Session award: the lock is visible but cannot open the award. */
+.recap-locked { padding:13px 15px 15px; border-top:1px solid var(--line); background:var(--surface); display:grid; gap:9px; }
+.recap-locked-head { display:flex; align-items:center; gap:10px; }
+.recap-locked-head > svg { flex:none; color:var(--muted); }
+.recap-locked-head > span:nth-child(2) { flex:1; min-width:0; display:grid; gap:3px; }
+.recap-locked-head strong { font-size:15px; font-weight:650; color:var(--ink); }
+.recap-locked-head small,.recap-lock-line { font-size:12px; color:var(--muted); line-height:1.4; }
+.recap-lock-badge { flex:none; font-size:11px; color:var(--muted); border-radius:9px; background:var(--well); padding:6px 8px; }
+.recap-lock-meter { height:6px; border-radius:999px; overflow:hidden; background:var(--well); }
+.recap-lock-meter span { display:block; height:100%; background:var(--accent); border-radius:999px; }
+.recap-lock-details { font-size:12px; color:var(--muted); }
+.recap-lock-details summary { color:var(--accent); cursor:pointer; padding:3px 0; }
+.recap-lock-details ul { padding-left:20px; margin:7px 0 0; display:grid; gap:5px; }
+
+/* News covers keep their original colours; captions live below the photo. */
+.home-hero:not(.home-hero-empty) { background:var(--surface); }
+.home-hero .home-hero-slide { display:flex; flex-direction:column; }
+.home-hero .home-hero-veil { display:none; background:none; }
+.home-hero .home-hero-caption {
+  position:relative; inset:auto; flex:1; padding:11px 15px 25px; gap:4px;
+  color:var(--ink); background:var(--surface); border-top:1px solid var(--line);
+}
+.home-hero .home-hero-caption-title { color:var(--ink); text-shadow:none; }
+.home-hero .home-hero-caption-text { color:var(--muted); text-shadow:none; }
+.home-hero .home-hero-date { color:var(--muted); }
+.home-hero .home-hero-pin { background:var(--well); color:var(--ink); backdrop-filter:none; }
+.home-hero .home-hero-more { color:var(--accent); border-color:var(--line); }
+.home-hero .news-dot { background:var(--line); }
+.home-hero .news-dot.is-on { background:var(--muted); }
+.home-hero .news-dot-pill { background:var(--accent); box-shadow:none; }
